@@ -1,112 +1,60 @@
-# budget-app
+# AGENTS.md — budget-app Backend
 
-## 🚨 CRITICAL: Before ANY Task
+Guidance for coding agents working in `backend/budget-app`.
 
-**STOP and check these first:**
+## Project Overview
 
-1. **Discover context** → Use `board` tool to see project state
-2. **Search for related work** → Use `search` tool before creating new specs
-3. **Never create files manually** → Always use `create` tool for new specs
+RESTful personal finance and budget tracking API built with:
+- **Language / Runtime:** Kotlin `2.3.21` on Java `21`
+- **Framework:** Spring Boot `3.5.0` (Web, Data JPA, Security, Validation)
+- **Database:** PostgreSQL (`spring.jpa.hibernate.ddl-auto=update`)
+- **Auth:** BCrypt + JJWT `0.12.6` (stateless JWT)
+- **Build Tool:** Gradle (Kotlin DSL, `./gradlew`)
+- **Sibling Frontend:** `../../frontend/budget-app` (React/TypeScript)
 
-> **Why?** Skipping discovery creates duplicate work. Manual file creation breaks LeanSpec tooling.
+## Common Commands
 
-## 🔧 Managing Specs
-
-### MCP Tools (Preferred) with CLI Fallback
-
-| Action         | MCP Tool   | CLI Fallback                                   |
-| -------------- | ---------- | ---------------------------------------------- |
-| Project status | `board`    | `lean-spec board`                              |
-| List specs     | `list`     | `lean-spec list`                               |
-| Search specs   | `search`   | `lean-spec search "query"`                     |
-| View spec      | `view`     | `lean-spec view <spec>`                        |
-| Create spec    | `create`   | `lean-spec create <name>`                      |
-| Update spec    | `update`   | `lean-spec update <spec> --status <status>`    |
-| Link specs     | `link`     | `lean-spec link <spec> --depends-on <other>`   |
-| Unlink specs   | `unlink`   | `lean-spec unlink <spec> --depends-on <other>` |
-| Dependencies   | `deps`     | `lean-spec deps <spec>`                        |
-| Token count    | `tokens`   | `lean-spec tokens <spec>`                      |
-| Validate specs | `validate` | `lean-spec validate`                           |
-
-## ⚠️ Core Rules
-
-| Rule                                | Details                                                                                                               |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| **NEVER edit frontmatter manually** | Use `update`, `link`, `unlink` for: `status`, `priority`, `tags`, `assignee`, `transitions`, timestamps, `depends_on` |
-| **ALWAYS link spec references**     | Content mentions another spec → `lean-spec link <spec> --depends-on <other>`                                          |
-| **Track status transitions**        | `planned` → `in-progress` (before coding) → `complete` (after done)                                                   |
-| **Keep specs current**              | Document progress, decisions, and learnings as work happens. Obsolete specs mislead both humans and AI                |
-| **No nested code blocks**           | Use indentation instead                                                                                               |
-
-### 🚫 Common Mistakes
-
-| ❌ Don't                             | ✅ Do Instead                                |
-| ----------------------------------- | ------------------------------------------- |
-| Create spec files manually          | Use `create` tool                           |
-| Skip discovery                      | Run `board` and `search` first              |
-| Leave status as "planned"           | Update to `in-progress` before coding       |
-| Edit frontmatter manually           | Use `update` tool                           |
-| Complete spec without documentation | Document progress, prompts, learnings first |
-
-## 📋 SDD Workflow
-
-```
-BEFORE: board → search → check existing specs
-DURING: update status to in-progress → code → document decisions → link dependencies
-AFTER:  document completion → update status to complete
-```
-
-**Status tracks implementation, NOT spec writing.**
-
-## Spec Dependencies
-
-Use `depends_on` to express blocking relationships between specs:
-- **`depends_on`** = True blocker, work order matters, directional (A depends on B)
-
-Link dependencies when one spec builds on another:
 ```bash
-lean-spec link <spec> --depends-on <other-spec>
+./gradlew test              # Run unit and controller tests (JUnit 5)
+./gradlew build             # Compile and run all checks/tests
+./gradlew bootRun           # Run locally (default port 8080, DB localhost:5433/budgetapp)
+docker compose up --build   # Run postgres (5434), backend (8081), and frontend (8083)
 ```
 
-## When to Use Specs
+## Architecture & Package Layout
 
-| ✅ Write spec        | ❌ Skip spec                |
-| ------------------- | -------------------------- |
-| Multi-part features | Bug fixes                  |
-| Breaking changes    | Trivial changes            |
-| Design decisions    | Self-explanatory refactors |
+All production code lives under `src/main/kotlin/com/budgetapp/`:
 
-## Token Thresholds
+- `config/` — `SecurityConfig` (stateless session policy, CORS, BCrypt `PasswordEncoder`, JWT filter)
+- `controller/` — Thin REST controllers mapped under `/api/`:
+  - `/api/auth` (`AuthController`)
+  - `/api/transactions` (`TransactionController`, including `POST /batch` bulk CSV import)
+  - `/api/budgets` (`BudgetController`)
+  - `/api/categories` (`CategoryController`)
+  - `/api/reports` (`ReportController` — `/summary`)
+  - `/api/users` (`UserController` — `/{userId}/metadata`)
+- `service/` — Business logic, aggregations, and transactional boundaries
+- `repository/` — Spring Data JPA repositories
+- `entity/` — JPA entities (`User`, `Transaction`, `Budget`, `Category`, `TransactionType`)
+- `dto/` — Request/response DTOs and batch import parsers/summaries
+- `exception/` — `ResourceNotFoundException`, `BadRequestException`, `UnauthorizedException`, `ErrorResponse`, and `GlobalExceptionHandler`
 
-| Tokens      | Status               |
-| ----------- | -------------------- |
-| <2,000      | ✅ Optimal            |
-| 2,000-3,500 | ✅ Good               |
-| 3,500-5,000 | ⚠️ Consider splitting |
-| >5,000      | 🔴 Must split         |
+Configuration lives in `src/main/resources/application.yaml` (overrideable via `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, `SERVER_PORT`, `CORS_ALLOWED_ORIGINS`, `JWT_SECRET`).
 
-## Quality Validation
+## Conventions & Guardrails
 
-Before completing work, validate spec quality:
-```bash
-lean-spec validate              # Check structure and quality
-lean-spec validate --check-deps # Verify dependency alignment
-```
+1. **Money & Dates:** Always represent monetary values with `BigDecimal` (`precision = 19, scale = 2` on JPA columns) — never `Double` or `Float`. Use `java.time.LocalDate` / `LocalDateTime` with ISO serialization (`write-dates-as-timestamps: false`).
+2. **JPA Entities:** Keep `@Entity` classes as regular Kotlin `class` declarations (not `data class`) with `UUID` primary keys. The `kotlin("plugin.jpa")` plugin handles no-arg constructors.
+3. **Layering:** Keep controllers thin (request binding + HTTP status mapping only). Place validation, domain rules, and persistence orchestration in `service/`.
+4. **Error Handling:** Throw typed exceptions from `com.budgetapp.exception` so `GlobalExceptionHandler` returns consistent `ErrorResponse` payloads.
+5. **Batch Import:** Preserve partial-failure semantics on `POST /api/transactions/batch` (invalid rows reported with line numbers without aborting valid rows; persist in bulk via `saveAll`).
+6. **Frontend Contract:** Any change to endpoint paths, query parameters, status codes, or JSON field names must stay backward-compatible with `../../frontend/budget-app` (or be updated in lockstep).
+7. **Security:** Never commit real secrets. Note that `SecurityConfig` currently permits all requests (`.anyRequest().permitAll()`) and does not yet populate `SecurityContextHolder` from validated JWTs; confirm impact on the frontend before enforcing authentication rules.
+8. **Code Style:** Match surrounding formatting (tabs for indentation in `.kt` and `.gradle.kts` files) and follow existing Kotlin/Spring idioms.
 
-Validation checks:
-- Missing required sections
-- Excessive length (>400 lines)
-- Content/frontmatter dependency misalignment
-- Invalid frontmatter fields
+## Testing Expectations
 
-## First Principles (Priority Order)
-
-1. **Context Economy** - <2,000 tokens optimal, >3,500 needs splitting
-2. **Signal-to-Noise** - Every word must inform a decision
-3. **Intent Over Implementation** - Capture why, let how emerge
-4. **Bridge the Gap** - Both human and AI must understand
-5. **Progressive Disclosure** - Add complexity only when pain is felt
-
----
-
-**Remember:** LeanSpec tracks what you're building. Keep specs in sync with your work!
+- Tests live in `src/test/kotlin/com/budgetapp/` mirroring the main package structure (`entity/`, `service/`, `controller/`).
+- Uses JUnit 5 (`kotlin-test-junit5`), Mockito (`@ExtendWith(MockitoExtension::class)`), and standalone `MockMvc` for controller tests.
+- Add or update tests alongside every behavior change or bug fix.
+- Run `./gradlew test` and verify it passes before wrapping up.
