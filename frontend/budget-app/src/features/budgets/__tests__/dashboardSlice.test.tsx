@@ -117,8 +117,8 @@ describe('Phase 4 Vertical Slice — Dashboard & Analytics Modernization', () =>
     const progressbars = screen.getAllByRole('progressbar');
     expect(progressbars.length).toBeGreaterThan(0);
 
-    const drillDownLink = screen.getByRole('link', { name: /Ver detalhamento completo/i });
-    expect(drillDownLink).toHaveAttribute('href', '/details?period=Mar');
+    const drillDownLink = screen.getByRole('link', { name: /Ver extrato detalhado/i });
+    expect(drillDownLink).toHaveAttribute('href', '/statement?period=Mar');
   });
 
   it('renders Q1 quarter summary and non-color-only category status indicators when URL has ?period=Q1', () => {

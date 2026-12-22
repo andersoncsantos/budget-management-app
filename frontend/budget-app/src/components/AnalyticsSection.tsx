@@ -118,8 +118,8 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
   const hasTrendData = trendData.some((pt) => pt.Income > 0 || pt.Expenses > 0);
   const isDark = theme === 'dark';
 
-  const detailsHref =
-    urlState.period !== 'YEAR' ? `/details?period=${urlState.period}` : '/details';
+  const statementHref =
+    urlState.period !== 'YEAR' ? `/statement?period=${urlState.period}` : '/statement';
 
   return (
     <div className="space-y-6 mb-8">
@@ -257,10 +257,10 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
               </p>
             </div>
             <Link
-              to={detailsHref}
+              to={statementHref}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring rounded-lg px-2.5 py-1.5"
             >
-              <span>Ver detalhamento completo</span>
+              <span>Ver extrato detalhado</span>
               <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
             </Link>
           </div>

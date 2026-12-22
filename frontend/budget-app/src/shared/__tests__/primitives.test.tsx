@@ -216,7 +216,7 @@ describe('App Shell — MainLayout Accessibility & URL Period State (§6.1, §9)
     window.localStorage.clear();
   });
 
-  it('renders skip link, global search with "/" shortcut, and URL-synced period selector', () => {
+  it('renders skip link, clean navigation (Painel & Extrato), and URL-synced period selector', () => {
     render(
       <ThemeProvider>
         <AuthProvider>
@@ -236,12 +236,9 @@ describe('App Shell — MainLayout Accessibility & URL Period State (§6.1, §9)
       '#main-content'
     );
 
-    // Global "/" shortcut focuses the search input
-    const searchInput = screen.getByRole('searchbox', {
-      name: /Buscar transações ou categorias/i,
-    });
-    fireEvent.keyDown(document, { key: '/' });
-    expect(document.activeElement).toBe(searchInput);
+    expect(screen.getByRole('link', { name: 'Painel' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Extrato' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Detalhes Financeiros' })).not.toBeInTheDocument();
 
     // Period selector updates active selection
     const periodSelect = screen.getByRole('combobox', { name: /Período de análise/i });

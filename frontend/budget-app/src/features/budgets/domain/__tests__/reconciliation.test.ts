@@ -131,7 +131,28 @@ describe('Financial Aggregation Integrity & Reconciliation (§5.7, §11)', () =>
             tableBalanceMinor += majorToMinor(summary.balance);
           }
 
-          expect(donutExpensesMinor).toBe(kpiExpensesMinor);
+          // Donut Chart for full year always equals full-year KPI expenses
+          const fullYearKpis = calculateKpiSummary(matrix);
+          const fullYearDist = calculateCategoryDistribution(matrix);
+          const fullYearDonutMinor = fullYearDist.reduce((acc, d) => acc + majorToMinor(d.value), 0);
+          expect(fullYearDonutMinor).toBe(majorToMinor(fullYearKpis.totalExpenses));
+
+          // For an arbitrary sub-period, a category with net refunds (> 0) in that sub-period
+          // cannot be rendered as a positive donut slice; subtracting those net-credit offsets
+          // reconciles donutExpensesMinor with kpiExpensesMinor identically.
+          let netCreditInActiveMonthsMinor = 0;
+          for (const [cat, entry] of Object.entries(matrix.expenses)) {
+            if (isSyntheticTotalCategory(cat)) continue;
+            let catMinor = 0;
+            for (const m of activeMonths) {
+              catMinor += -majorToMinor(entry.monthlyValues[m] ?? 0);
+            }
+            if (catMinor < 0) {
+              netCreditInActiveMonthsMinor += -catMinor;
+            }
+          }
+
+          expect(donutExpensesMinor - netCreditInActiveMonthsMinor).toBe(kpiExpensesMinor);
           expect(barExpensesMinor).toBe(kpiExpensesMinor);
           expect(tableExpensesMinor).toBe(kpiExpensesMinor);
 
@@ -144,5 +165,78 @@ describe('Financial Aggregation Integrity & Reconciliation (§5.7, §11)', () =>
       ),
       { numRuns: 100 }
     );
+  });
+
+  it('nets positive refunds/reimbursements inside expense categories instead of inflating income and expenses', () => {
+    const transactions: Transaction[] = [
+      {
+        id: '1',
+        valor: 148944.97,
+        categoria: 'Receita',
+        mes: 'Jan',
+        data: '2026-01-10',
+        descricao: 'Salário',
+      },
+      {
+        id: '2',
+        valor: -60.52,
+        categoria: 'Alimentação',
+        mes: 'Ago',
+        data: '2026-08-10',
+        descricao: 'Restaurante',
+      },
+      {
+        id: '3',
+        valor: 1.16,
+        categoria: 'Alimentação',
+        mes: 'Ago',
+        data: '2026-08-20',
+        descricao: 'Crédito em conta',
+      },
+      {
+        id: '4',
+        valor: -1919.85,
+        categoria: 'Compras',
+        mes: 'Nov',
+        data: '2026-11-15',
+        descricao: 'Amazon',
+      },
+      {
+        id: '5',
+        valor: 1258.99,
+        categoria: 'Compras',
+        mes: 'Nov',
+        data: '2026-11-30',
+        descricao: 'DEV PIX AMAZON.COM.28/11',
+      },
+    ];
+
+    const matrix = calculateBudgetMatrixFromTransactions(transactions, budgetData.metadata);
+    const kpis = calculateKpiSummary(matrix);
+    const dist = calculateCategoryDistribution(matrix);
+    const novSummary = calculateMonthlySummary(matrix, 'Nov');
+    const agoSummary = calculateMonthlySummary(matrix, 'Ago');
+
+    // Income must NOT include refunds from Compras (+1258.99) or Alimentação (+1.16)
+    expect(kpis.totalIncome).toBe(148944.97);
+    expect(Object.keys(matrix.income)).toEqual(['Receita']);
+
+    // Expenses must reflect net spend per category: 59.36 (Alimentação) + 660.86 (Compras) = 720.22
+    expect(kpis.totalExpenses).toBe(720.22);
+    expect(matrix.expenses['Alimentação']?.monthlyValues.Ago).toBe(-59.36);
+    expect(matrix.expenses['Compras']?.monthlyValues.Nov).toBe(-660.86);
+    expect(matrix.expenses[TOTAL_EXPENSES_KEY]?.total).toBe(-720.22);
+
+    // Net balance = 148944.97 - 720.22 = 148224.75
+    expect(kpis.netBalance).toBe(148224.75);
+    expect(matrix.balance.total).toBe(148224.75);
+
+    // Monthly summaries match netted values
+    expect(agoSummary).toEqual({ income: 0, expenses: 59.36, balance: -59.36 });
+    expect(novSummary).toEqual({ income: 0, expenses: 660.86, balance: -660.86 });
+
+    // Donut distribution matches netted category totals
+    expect(dist.find((d) => d.name === 'Compras')?.value).toBe(660.86);
+    expect(dist.find((d) => d.name === 'Alimentação')?.value).toBe(59.36);
   });
 });

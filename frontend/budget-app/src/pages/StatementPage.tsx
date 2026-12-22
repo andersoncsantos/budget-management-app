@@ -15,6 +15,7 @@ import {
   ArrowUpDown,
   Rows3,
   Rows4,
+  X,
 } from 'lucide-react';
 import type { Transaction } from '../services/IBudgetService';
 import ImportModal from '../components/ImportModal';
@@ -28,13 +29,22 @@ import {
   buildSanitizedStatementPrintHtml,
 } from '../shared/lib/exportSanitizer';
 import { usePortalUrlState } from '../shared/hooks/usePortalUrlState';
-import { parseISODateParts } from '../features/budgets';
+import { isSyntheticTotalCategory, parseISODateParts } from '../features/budgets';
 
 type TableDensity = 'comfortable' | 'compact';
 type StatementSortField = 'date' | 'category' | 'amount';
 type SortDirection = 'asc' | 'desc';
 
 const DENSITY_STORAGE_KEY = 'budget-app:table-density';
+const PER_PAGE_STORAGE_KEY = 'budget-app:statement-per-page';
+const DEFAULT_ITEMS_PER_PAGE = 15;
+const MAX_ITEMS_PER_PAGE = 1000;
+const ITEMS_PER_PAGE_PRESETS = [15, 25, 50, 100, 250, 500, 1000] as const;
+
+function clampItemsPerPage(raw: number): number {
+  if (!Number.isFinite(raw) || raw < 1) return DEFAULT_ITEMS_PER_PAGE;
+  return Math.min(MAX_ITEMS_PER_PAGE, Math.floor(raw));
+}
 
 const BANCO_COLORS: Record<string, string> = {
   Itaú: 'text-warning',
@@ -340,7 +350,7 @@ const EditTransactionModal = ({
 };
 
 const StatementPage = () => {
-  const { transactions, deleteTransaction, updateTransaction, getCategories } = useBudget();
+  const { data, transactions, deleteTransaction, updateTransaction, getCategories } = useBudget();
   const {
     period,
     activeMonths,
@@ -365,7 +375,25 @@ const StatementPage = () => {
   const rawPage = Number.parseInt(searchParams.get('page') || '1', 10);
   const currentPage = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
 
-  const itemsPerPage = 15;
+  const rawPerPageParam = searchParams.get('perPage');
+  const rawPerPageStorage = window.localStorage.getItem(PER_PAGE_STORAGE_KEY);
+  const itemsPerPage = clampItemsPerPage(
+    Number.parseInt(rawPerPageParam ?? rawPerPageStorage ?? String(DEFAULT_ITEMS_PER_PAGE), 10)
+  );
+  const perPageOptions = useMemo(() => {
+    const set = new Set<number>(ITEMS_PER_PAGE_PRESETS);
+    set.add(itemsPerPage);
+    return Array.from(set).sort((a, b) => a - b);
+  }, [itemsPerPage]);
+
+  const handleItemsPerPageChange = (value: number) => {
+    const clamped = clampItemsPerPage(value);
+    window.localStorage.setItem(PER_PAGE_STORAGE_KEY, String(clamped));
+    updateUrlParams({
+      perPage: clamped === DEFAULT_ITEMS_PER_PAGE ? null : String(clamped),
+      page: null,
+    });
+  };
   const [showActionButtons, setShowActionButtons] = useState(
     () => window.localStorage.getItem('statement.showActionsColumn') !== 'false'
   );
@@ -485,11 +513,19 @@ const StatementPage = () => {
 
   // Integer minor-unit summary across filtered transactions for table footer reconciliation (§5.7, §8)
   const filteredTotals = useMemo(() => {
+    const incomeCategories = new Set(Object.keys(data.income));
+    const expenseCategories = new Set(
+      Object.keys(data.expenses).filter((cat) => !isSyntheticTotalCategory(cat))
+    );
     let incomeMinor = 0;
     let expenseMinor = 0;
     for (const tx of filteredTransactions) {
       const minor = majorToMinor(tx.valor);
-      if (minor >= 0) {
+      if (incomeCategories.has(tx.categoria)) {
+        incomeMinor += minor;
+      } else if (expenseCategories.has(tx.categoria)) {
+        expenseMinor += minor;
+      } else if (minor >= 0) {
         incomeMinor += minor;
       } else {
         expenseMinor += minor;
@@ -500,7 +536,7 @@ const StatementPage = () => {
       expenses: minorToMajor(expenseMinor),
       net: minorToMajor(incomeMinor + expenseMinor),
     };
-  }, [filteredTransactions]);
+  }, [filteredTransactions, data.income, data.expenses]);
 
   const totalPages = Math.max(1, Math.ceil(filteredTransactions.length / itemsPerPage));
   const safeCurrentPage = Math.min(currentPage, totalPages);
@@ -676,71 +712,108 @@ const StatementPage = () => {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
-        <div className="md:col-span-2 flex items-center gap-2 bg-bg-card border border-border-default rounded-xl px-3 focus-within:ring-2 focus-within:ring-focus-ring">
-          <Search className="w-4 h-4 text-text-muted flex-shrink-0" aria-hidden="true" />
-          <label htmlFor="statement-search-input" className="sr-only">
-            Pesquisar descrições ou categorias
-          </label>
-          <input
-            id="statement-search-input"
-            type="text"
-            placeholder="Pesquisar descrições ou categorias..."
-            className="flex-1 py-3 outline-none bg-transparent text-sm text-text-primary placeholder:text-text-placeholder"
-            value={searchTerm}
-            onChange={(e) => handleSearchChange(e.target.value)}
-          />
-        </div>
-
-        <div className="flex items-center gap-2 bg-bg-card border border-border-default rounded-xl px-3 focus-within:ring-2 focus-within:ring-focus-ring">
-          <Filter className="w-4 h-4 text-text-muted flex-shrink-0" aria-hidden="true" />
-          <label htmlFor="statement-category-filter" className="sr-only">
-            Filtrar por categoria
-          </label>
-          <select
-            id="statement-category-filter"
-            aria-label="Filtrar por categoria"
-            className="flex-1 py-3 outline-none bg-transparent text-sm appearance-none text-text-primary cursor-pointer"
-            value={categoryFilter}
-            onChange={(e) => handleCategoryFilterChange(e.target.value)}
-          >
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {cat === 'All' ? 'Todas as categorias' : cat}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-2 bg-bg-card border border-border-default rounded-xl px-3 focus-within:ring-2 focus-within:ring-focus-ring">
-            <Calendar className="w-4 h-4 text-text-muted flex-shrink-0" aria-hidden="true" />
-            <label htmlFor="statement-start-date" className="sr-only">
-              Data inicial
+      <div className="bg-bg-card border border-border-default rounded-2xl p-3 shadow-sm mb-4">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+          {/* Search Input */}
+          <div className="relative flex-1 flex items-center gap-2 bg-bg-input border border-border-default rounded-xl px-3 focus-within:ring-2 focus-within:ring-focus-ring">
+            <Search className="w-4 h-4 text-text-muted flex-shrink-0" aria-hidden="true" />
+            <label htmlFor="statement-search-input" className="sr-only">
+              Pesquisar descrições ou categorias
             </label>
             <input
-              id="statement-start-date"
-              type="date"
-              aria-label="Data inicial"
-              className="flex-1 py-3 outline-none bg-transparent text-sm text-text-primary"
-              value={startDate}
-              onChange={(e) => setDateFilter('start', e.target.value)}
+              id="statement-search-input"
+              type="text"
+              placeholder="Pesquisar descrições ou categorias..."
+              className="flex-1 py-2 outline-none bg-transparent text-sm text-text-primary placeholder:text-text-placeholder"
+              value={searchTerm}
+              onChange={(e) => handleSearchChange(e.target.value)}
             />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => handleSearchChange('')}
+                aria-label="Limpar busca"
+                className="p-1 text-text-muted hover:text-text-primary rounded-md transition-colors"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            )}
           </div>
-          <div className="flex items-center gap-2 bg-bg-card border border-border-default rounded-xl px-3 focus-within:ring-2 focus-within:ring-focus-ring">
-            <Calendar className="w-4 h-4 text-text-muted flex-shrink-0" aria-hidden="true" />
-            <label htmlFor="statement-end-date" className="sr-only">
-              Data final
+
+          {/* Category Filter */}
+          <div className="flex items-center gap-2 bg-bg-input border border-border-default rounded-xl px-3 lg:w-56 focus-within:ring-2 focus-within:ring-focus-ring">
+            <Filter className="w-4 h-4 text-text-muted flex-shrink-0" aria-hidden="true" />
+            <label htmlFor="statement-category-filter" className="sr-only">
+              Filtrar por categoria
             </label>
-            <input
-              id="statement-end-date"
-              type="date"
-              aria-label="Data final"
-              className="flex-1 py-3 outline-none bg-transparent text-sm text-text-primary"
-              value={endDate}
-              onChange={(e) => setDateFilter('end', e.target.value)}
-            />
+            <select
+              id="statement-category-filter"
+              aria-label="Filtrar por categoria"
+              className="flex-1 py-2 outline-none bg-transparent text-sm text-text-primary cursor-pointer"
+              value={categoryFilter}
+              onChange={(e) => handleCategoryFilterChange(e.target.value)}
+            >
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat === 'All' ? 'Todas as categorias' : cat}
+                </option>
+              ))}
+            </select>
           </div>
+
+          {/* Date Range (side-by-side) */}
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+            <div className="flex flex-1 sm:flex-initial items-center gap-2 bg-bg-input border border-border-default rounded-xl px-3 focus-within:ring-2 focus-within:ring-focus-ring">
+              <Calendar className="w-4 h-4 text-text-muted flex-shrink-0" aria-hidden="true" />
+              <label htmlFor="statement-start-date" className="sr-only">
+                Data inicial
+              </label>
+              <input
+                id="statement-start-date"
+                type="date"
+                aria-label="Data inicial"
+                className="py-2 outline-none bg-transparent text-sm text-text-primary"
+                value={startDate}
+                onChange={(e) => setDateFilter('start', e.target.value)}
+              />
+            </div>
+            <span className="text-xs text-text-muted hidden sm:inline" aria-hidden="true">
+              até
+            </span>
+            <div className="flex flex-1 sm:flex-initial items-center gap-2 bg-bg-input border border-border-default rounded-xl px-3 focus-within:ring-2 focus-within:ring-focus-ring">
+              <Calendar className="w-4 h-4 text-text-muted flex-shrink-0" aria-hidden="true" />
+              <label htmlFor="statement-end-date" className="sr-only">
+                Data final
+              </label>
+              <input
+                id="statement-end-date"
+                type="date"
+                aria-label="Data final"
+                className="py-2 outline-none bg-transparent text-sm text-text-primary"
+                value={endDate}
+                onChange={(e) => setDateFilter('end', e.target.value)}
+              />
+            </div>
+          </div>
+
+          {(searchTerm || categoryFilter !== 'All' || startDate || endDate) && (
+            <button
+              type="button"
+              onClick={() =>
+                updateUrlParams({
+                  q: null,
+                  category: null,
+                  start: null,
+                  end: null,
+                  page: null,
+                })
+              }
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-text-secondary hover:text-text-primary bg-bg-elevated hover:bg-border-default/60 transition-colors whitespace-nowrap"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Limpar</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1026,25 +1099,86 @@ const StatementPage = () => {
         </table>
       </div>
 
-      <div className="flex items-center justify-between px-4">
-        <p className="text-sm text-text-muted">
-          Mostrando {paginatedTransactions.length} de {filteredTransactions.length}{' '}
-          transações (Página {safeCurrentPage} de {totalPages})
-        </p>
-        <div className="flex gap-2">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 py-3 bg-bg-card border border-border-default rounded-2xl shadow-sm">
+        <div className="flex flex-wrap items-center gap-4">
+          <p className="text-sm text-text-muted">
+            {filteredTransactions.length === 0 ? (
+              'Mostrando 0 de 0 transações'
+            ) : (
+              <>
+                Mostrando{' '}
+                <span className="font-semibold text-text-primary tabular-nums">
+                  {(safeCurrentPage - 1) * itemsPerPage + 1}–
+                  {Math.min(safeCurrentPage * itemsPerPage, filteredTransactions.length)}
+                </span>{' '}
+                de{' '}
+                <span className="font-semibold text-text-primary tabular-nums">
+                  {filteredTransactions.length}
+                </span>{' '}
+                transações (Página {safeCurrentPage} de {totalPages})
+              </>
+            )}
+          </p>
+
+          <div className="flex items-center gap-2">
+            <label
+              htmlFor="statement-items-per-page"
+              className="text-xs font-medium text-text-secondary whitespace-nowrap"
+            >
+              Itens por página:
+            </label>
+            <select
+              id="statement-items-per-page"
+              aria-label="Itens por página"
+              value={itemsPerPage}
+              onChange={(e) => handleItemsPerPageChange(Number.parseInt(e.target.value, 10))}
+              className="px-2.5 py-1.5 rounded-lg border border-border-default bg-bg-input text-text-primary text-xs font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-focus-ring"
+            >
+              {perPageOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
           <button
             type="button"
             disabled={safeCurrentPage <= 1}
             onClick={() => setPage(safeCurrentPage - 1)}
-            className="px-4 py-2 bg-bg-card border border-border-default rounded-lg text-sm font-medium disabled:opacity-50 hover:bg-bg-elevated transition-colors text-text-secondary"
+            className="px-3.5 py-1.5 bg-bg-card border border-border-default rounded-lg text-sm font-medium disabled:opacity-50 hover:bg-bg-elevated transition-colors text-text-secondary"
           >
             Anterior
           </button>
+
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1.5">
+              <label htmlFor="statement-page-select" className="sr-only">
+                Selecionar página
+              </label>
+              <select
+                id="statement-page-select"
+                aria-label="Selecionar página"
+                value={safeCurrentPage}
+                onChange={(e) => setPage(Number.parseInt(e.target.value, 10))}
+                className="px-2.5 py-1.5 rounded-lg border border-border-default bg-bg-input text-text-primary text-xs font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-focus-ring"
+              >
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1).map((pageNum) => (
+                  <option key={pageNum} value={pageNum}>
+                    Pág. {pageNum} / {totalPages}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <button
             type="button"
             disabled={safeCurrentPage >= totalPages || filteredTransactions.length === 0}
             onClick={() => setPage(safeCurrentPage + 1)}
-            className="px-4 py-2 bg-bg-card border border-border-default rounded-lg text-sm font-medium disabled:opacity-50 hover:bg-bg-elevated transition-colors text-text-secondary"
+            className="px-3.5 py-1.5 bg-bg-card border border-border-default rounded-lg text-sm font-medium disabled:opacity-50 hover:bg-bg-elevated transition-colors text-text-secondary"
           >
             Próximo
           </button>

@@ -16,7 +16,6 @@ import { ThemeProvider } from '../context/ThemeContext';
 import { useBudget } from '../context/useBudget';
 import { LocalStorageAdapter } from '../services/LocalStorageAdapter';
 import DashboardPage from '../pages/DashboardPage';
-import BudgetDetailsPage from '../pages/BudgetDetailsPage';
 import StatementPage from '../pages/StatementPage';
 import { parseBRL, formatBRL } from '../utils/currency';
 
@@ -268,22 +267,6 @@ describe('Characterization Suite — Key Screens (Dashboard, Details, Statement)
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(screen.getByText(/R\$\s*12\.500,50/)).toBeInTheDocument();
-  });
-
-  it('renders BudgetDetailsPage sections and toggles collapse state', () => {
-    render(<BudgetDetailsPage />, { wrapper: createWrapper('/details') });
-
-    expect(screen.getByText('Detalhes Financeiros')).toBeInTheDocument();
-    expect(screen.getByText('Receitas')).toBeInTheDocument();
-    expect(screen.getByText('Despesas')).toBeInTheDocument();
-    expect(screen.getByText('Saldo Líquido')).toBeInTheDocument();
-
-    const collapseReceitasBtn = screen.getByRole('button', { name: /Recolher Receitas/i });
-    expect(collapseReceitasBtn).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(collapseReceitasBtn);
-    expect(
-      screen.getByRole('button', { name: /Expandir Receitas/i })
-    ).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('renders StatementPage and filters transactions by search query', async () => {

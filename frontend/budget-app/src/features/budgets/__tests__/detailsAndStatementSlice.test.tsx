@@ -13,7 +13,6 @@ import type { ReactNode } from 'react';
 import { BudgetProvider } from '../../../context/BudgetContext';
 import { AuthProvider } from '../../../context/AuthContext';
 import { ThemeProvider } from '../../../context/ThemeContext';
-import BudgetDetailsPage from '../../../pages/BudgetDetailsPage';
 import StatementPage from '../../../pages/StatementPage';
 import { setPrivacyMask } from '../../../shared/hooks/usePrivacyMask';
 import {
@@ -40,7 +39,7 @@ Object.defineProperty(window, 'matchMedia', {
 const mockFetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 global.fetch = mockFetch as unknown as typeof fetch;
 
-function createSliceWrapper(initialEntry = '/details') {
+function createSliceWrapper(initialEntry = '/statement') {
   const qc = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
@@ -110,50 +109,6 @@ describe('Export Security — CSV Formula Injection & Print HTML XSS Sanitizatio
     expect(html).not.toContain('<img src=x onerror=alert(1)>');
     expect(html).toContain('&lt;script&gt;evil()&lt;/script&gt;');
     expect(html).toContain('Itaú &amp; Co');
-  });
-});
-
-describe('Phase 5 Vertical Slice — BudgetDetailsPage Matrix (§5.7, §6.2, §8)', () => {
-  beforeEach(() => {
-    window.localStorage.clear();
-    setPrivacyMask(false);
-  });
-
-  it('filters visible columns to Q1 when URL has ?period=Q1 and reconciles subtotals with Saldo Final', () => {
-    render(<BudgetDetailsPage />, { wrapper: createSliceWrapper('/details?period=Q1') });
-
-    expect(screen.getAllByText(/Q1 \(Jan–Mar 2026\)/).length).toBeGreaterThanOrEqual(1);
-
-    // Subtotal (Receitas) in Q1 = +R$ 15.000,00
-    const receitasSection = screen.getByRole('region', { name: 'Receitas' });
-    expect(within(receitasSection).getByText('Subtotal (Receitas)')).toBeInTheDocument();
-    expect(receitasSection).toHaveTextContent(/\+R\$\s*15\.000,00/);
-
-    // Subtotal (Despesas) in Q1 = -R$ 10.650,00
-    const despesasSection = screen.getByRole('region', { name: 'Despesas' });
-    expect(within(despesasSection).getByText('Subtotal (Despesas)')).toBeInTheDocument();
-    expect(despesasSection).toHaveTextContent(/-R\$\s*10\.650,00/);
-
-    // Saldo Final in Q1 = +R$ 4.350,00 (15.000 - 10.650)
-    const saldoSection = screen.getByRole('region', { name: 'Saldo Líquido' });
-    expect(saldoSection).toHaveTextContent(/\+R\$\s*4\.350,00/);
-  });
-
-  it('supports aria-sort column sorting and comfortable/compact density toggle', () => {
-    render(<BudgetDetailsPage />, { wrapper: createSliceWrapper('/details') });
-
-    const compactBtn = screen.getByRole('button', { name: 'Compacta' });
-    expect(compactBtn).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(compactBtn);
-    expect(compactBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(window.localStorage.getItem('budget-app:table-density')).toBe('compact');
-
-    const despesasSection = screen.getByRole('region', { name: 'Despesas' });
-    const totalSortBtn = within(despesasSection).getByRole('button', { name: 'Total' });
-    fireEvent.click(totalSortBtn);
-
-    const totalHeader = totalSortBtn.closest('th');
-    expect(totalHeader).toHaveAttribute('aria-sort', 'descending');
   });
 });
 
@@ -252,5 +207,21 @@ describe('Phase 5 Vertical Slice — StatementPage Data Grid, URL State & Access
     });
     fireEvent.click(deleteBtn);
     expect(screen.getByRole('dialog')).toHaveTextContent('Excluir Transação');
+  });
+
+  it('allows selecting items per page up to 1000 and clamps oversized URL perPage values', async () => {
+    render(<StatementPage />, { wrapper: createSliceWrapper('/statement?perPage=5000') });
+
+    await waitFor(() => {
+      expect(screen.getByText('Salário Mensal')).toBeInTheDocument();
+    });
+
+    const perPageSelect = screen.getByLabelText('Itens por página') as HTMLSelectElement;
+    // URL ?perPage=5000 must be clamped to max 1000
+    expect(perPageSelect.value).toBe('1000');
+
+    fireEvent.change(perPageSelect, { target: { value: '50' } });
+    expect(perPageSelect.value).toBe('50');
+    expect(window.localStorage.getItem('budget-app:statement-per-page')).toBe('50');
   });
 });

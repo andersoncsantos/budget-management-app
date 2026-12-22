@@ -38,12 +38,23 @@ export function createEmptyMonthlyValues(): Record<Month, number> {
   };
 }
 
+const INCOME_CATEGORY_NAMES = new Set(['receita', 'receitas', 'salário', 'salario', 'renda']);
+
+/**
+ * Returns `true` if `categoryName` is a known income category name (used as a
+ * tie-breaker when a category's transactions net to exactly zero).
+ */
+function isKnownIncomeCategory(categoryName: string): boolean {
+  return INCOME_CATEGORY_NAMES.has(categoryName.trim().toLowerCase());
+}
+
 /**
  * Normalizes and reconciles a `BudgetData` object using integer minor units (§5.1, §5.3, §5.7):
- * 1. Every income category monthly value is non-negative (`>= 0`) and its `.total` is the
- *    exact 12-month sum in integer minor units.
- * 2. Every individual expense category monthly value is stored using the negative sign
- *    convention (`<= 0`, or `0` when zero) and its `.total` is the exact 12-month sum.
+ * 1. Every income category monthly value preserves its signed minor-unit amount and its `.total`
+ *    is the exact 12-month sum in integer minor units.
+ * 2. Every individual expense category monthly value follows the negative sign convention
+ *    (negative = expense, positive = net refund/reimbursement in that month). Legacy positive-only
+ *    expense entries (all months >= 0 with at least one > 0) are normalized to negative.
  * 3. `expenses['Gastos Total']` is derived as the exact sum of all individual expense
  *    categories for each month and annually.
  * 4. `balance` is derived as `income + Gastos Total` for each month and annually.
@@ -61,7 +72,7 @@ export function reconcileBudgetData(raw: BudgetData): BudgetData {
     const monthlyValues = createEmptyMonthlyValues();
     let totalMinor = 0;
     for (const m of ALL_MONTHS) {
-      const minor = Math.abs(majorToMinor(entry.monthlyValues[m] ?? 0));
+      const minor = majorToMinor(entry.monthlyValues[m] ?? 0);
       monthlyValues[m] = minorToMajor(minor);
       totalMinor += minor;
     }
@@ -73,14 +84,18 @@ export function reconcileBudgetData(raw: BudgetData): BudgetData {
 
   for (const [cat, entry] of Object.entries(raw.expenses)) {
     if (isSyntheticTotalCategory(cat)) continue;
+    const rawMinors = ALL_MONTHS.map((m) => majorToMinor(entry.monthlyValues[m] ?? 0));
+    const isLegacyPositiveOnly =
+      rawMinors.some((v) => v > 0) && rawMinors.every((v) => v >= 0);
+
     const monthlyValues = createEmptyMonthlyValues();
     let totalMinor = 0;
-    for (const m of ALL_MONTHS) {
-      const absMinor = Math.abs(majorToMinor(entry.monthlyValues[m] ?? 0));
-      const signedMinor = absMinor === 0 ? 0 : -absMinor;
+    ALL_MONTHS.forEach((m, idx) => {
+      const minor = rawMinors[idx] ?? 0;
+      const signedMinor = isLegacyPositiveOnly ? (minor === 0 ? 0 : -minor) : minor;
       monthlyValues[m] = minorToMajor(signedMinor);
       totalMinor += signedMinor;
-    }
+    });
     expenses[cat] = {
       monthlyValues,
       total: minorToMajor(totalMinor),
@@ -134,6 +149,11 @@ export function reconcileBudgetData(raw: BudgetData): BudgetData {
  * Builds a complete, reconciled `BudgetData` matrix from a list of transactions
  * using integer minor units (`centavos`), optionally filtered by `PeriodFilter`.
  *
+ * Transactions are netted within each category and month before classifying each
+ * category as income (net > 0) or expense (net < 0), matching spreadsheet `SUMIFS`
+ * semantics so refunds/reimbursements in expense categories reduce that category's
+ * spend instead of inflating both total income and total expenses.
+ *
  * @example
  * ```ts
  * const matrix = calculateBudgetMatrixFromTransactions(transactions, metadata);
@@ -144,8 +164,7 @@ export function calculateBudgetMatrixFromTransactions(
   metadata: BudgetMetadata,
   filter?: PeriodFilter
 ): BudgetData {
-  const incomeMinorByCat: Record<string, Record<Month, number>> = {};
-  const expenseMinorByCat: Record<string, Record<Month, number>> = {};
+  const minorByCat: Record<string, Record<Month, number>> = {};
 
   for (const tx of transactions) {
     if (!matchesPeriodFilter(tx, filter)) continue;
@@ -154,50 +173,42 @@ export function calculateBudgetMatrixFromTransactions(
     const parsedDate = parseISODateParts(tx.data);
     const month: Month = parsedDate?.month ?? tx.mes;
     const amountMinor = majorToMinor(tx.valor);
+    if (amountMinor === 0) continue;
 
-    if (amountMinor > 0) {
-      let bucket = incomeMinorByCat[tx.categoria];
-      if (!bucket) {
-        bucket = createEmptyMonthlyValues();
-        incomeMinorByCat[tx.categoria] = bucket;
-      }
-      bucket[month] += amountMinor;
-    } else if (amountMinor < 0) {
-      let bucket = expenseMinorByCat[tx.categoria];
-      if (!bucket) {
-        bucket = createEmptyMonthlyValues();
-        expenseMinorByCat[tx.categoria] = bucket;
-      }
-      bucket[month] += amountMinor; // negative minor units
+    let bucket = minorByCat[tx.categoria];
+    if (!bucket) {
+      bucket = createEmptyMonthlyValues();
+      minorByCat[tx.categoria] = bucket;
     }
+    bucket[month] += amountMinor;
   }
 
   const income: Record<string, BudgetEntry> = {};
-  for (const [cat, minorMap] of Object.entries(incomeMinorByCat)) {
-    const monthlyValues = createEmptyMonthlyValues();
-    let totalMinor = 0;
-    for (const m of ALL_MONTHS) {
-      monthlyValues[m] = minorToMajor(minorMap[m]);
-      totalMinor += minorMap[m];
-    }
-    income[cat] = {
-      monthlyValues,
-      total: minorToMajor(totalMinor),
-    };
-  }
-
   const expenses: Record<string, BudgetEntry> = {};
-  for (const [cat, minorMap] of Object.entries(expenseMinorByCat)) {
+
+  for (const [cat, minorMap] of Object.entries(minorByCat)) {
     const monthlyValues = createEmptyMonthlyValues();
     let totalMinor = 0;
+    let hasNonZeroMonth = false;
     for (const m of ALL_MONTHS) {
-      monthlyValues[m] = minorToMajor(minorMap[m]);
-      totalMinor += minorMap[m];
+      const val = minorMap[m];
+      if (val !== 0) hasNonZeroMonth = true;
+      monthlyValues[m] = minorToMajor(val);
+      totalMinor += val;
     }
-    expenses[cat] = {
+
+    if (!hasNonZeroMonth) continue;
+
+    const entry: BudgetEntry = {
       monthlyValues,
       total: minorToMajor(totalMinor),
     };
+
+    if (totalMinor > 0 || (totalMinor === 0 && isKnownIncomeCategory(cat))) {
+      income[cat] = entry;
+    } else {
+      expenses[cat] = entry;
+    }
   }
 
   return reconcileBudgetData({
@@ -232,13 +243,13 @@ export interface MonthlySummary {
 export function calculateMonthlySummary(data: BudgetData, month: Month): MonthlySummary {
   let incomeMinor = 0;
   for (const entry of Object.values(data.income)) {
-    incomeMinor += Math.abs(majorToMinor(entry.monthlyValues[month] ?? 0));
+    incomeMinor += majorToMinor(entry.monthlyValues[month] ?? 0);
   }
 
   let expensesMinor = 0;
   for (const [cat, entry] of Object.entries(data.expenses)) {
     if (isSyntheticTotalCategory(cat)) continue;
-    expensesMinor += Math.abs(majorToMinor(entry.monthlyValues[month] ?? 0));
+    expensesMinor += -majorToMinor(entry.monthlyValues[month] ?? 0);
   }
 
   const balanceMinor = incomeMinor - expensesMinor;
@@ -280,7 +291,7 @@ export function calculateCategoryDistribution(
     if (isSyntheticTotalCategory(cat)) continue;
     let catMinor = 0;
     for (const m of months) {
-      catMinor += Math.abs(majorToMinor(entry.monthlyValues[m] ?? 0));
+      catMinor += -majorToMinor(entry.monthlyValues[m] ?? 0);
     }
     if (catMinor > 0) {
       minorByCategory.push({ name: cat, minor: catMinor });
@@ -360,11 +371,11 @@ export function calculateKpiSummary(
 
   for (const m of months) {
     for (const entry of Object.values(data.income)) {
-      incomeMinor += Math.abs(majorToMinor(entry.monthlyValues[m] ?? 0));
+      incomeMinor += majorToMinor(entry.monthlyValues[m] ?? 0);
     }
     for (const [cat, entry] of Object.entries(data.expenses)) {
       if (isSyntheticTotalCategory(cat)) continue;
-      expensesMinor += Math.abs(majorToMinor(entry.monthlyValues[m] ?? 0));
+      expensesMinor += -majorToMinor(entry.monthlyValues[m] ?? 0);
     }
   }
 

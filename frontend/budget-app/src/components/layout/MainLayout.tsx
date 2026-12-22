@@ -1,22 +1,18 @@
-import { useEffect, useRef, useState } from 'react';
-import { Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import {
   LayoutDashboard,
-  TableProperties,
-  Settings,
   Wallet,
   Menu,
   X,
-  Bell,
   ChevronLeft,
   ChevronRight,
   FileText,
   LogOut,
   Sun,
   Moon,
-  Search,
   Calendar,
   Eye,
   EyeOff,
@@ -31,9 +27,7 @@ import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
 
 const NAV_ITEMS = [
   { to: '/', icon: LayoutDashboard, label: 'Painel' },
-  { to: '/details', icon: TableProperties, label: 'Detalhes Financeiros' },
   { to: '/statement', icon: FileText, label: 'Extrato' },
-  { to: '/settings', icon: Settings, label: 'Configurações' },
 ] as const;
 
 const MainLayout = () => {
@@ -42,12 +36,10 @@ const MainLayout = () => {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const { isHidden, togglePrivacy } = usePrivacyMask();
-  const { period, setPeriod, globalQuery, setGlobalQuery, searchParams } = usePortalUrlState();
+  const { period, setPeriod, searchParams } = usePortalUrlState();
   const location = useLocation();
-  const navigate = useNavigate();
-  const searchInputRef = useRef<HTMLInputElement>(null);
 
-  // Global keyboard shortcut: "/" or Cmd/Ctrl+K focuses global search (§6.1)
+  // Global keyboard shortcut: "/" or Cmd/Ctrl+K focuses statement search when present
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -58,39 +50,39 @@ const MainLayout = () => {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      const focusSearchInput = () => {
+        const input = document.getElementById('statement-search-input') as HTMLInputElement | null;
+        input?.focus();
+        input?.select();
+      };
+
+      if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        searchInputRef.current?.focus();
-        searchInputRef.current?.select();
+        focusSearchInput();
         return;
       }
 
-      if (e.key === '/' && !isEditable && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const isSlashKey =
+        e.key === '/' || e.code === 'Slash' || e.code === 'NumpadDivide';
+      const isAltGraph = e.getModifierState?.('AltGraph') ?? false;
+      const hasDisallowedModifiers =
+        e.metaKey || (!isAltGraph && (e.ctrlKey || e.altKey));
+
+      if (isSlashKey && !isEditable && !hasDisallowedModifiers) {
         e.preventDefault();
-        searchInputRef.current?.focus();
+        focusSearchInput();
       }
     };
 
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
   const getPageTitle = () => {
     const path = location.pathname;
     if (path === '/') return 'Painel';
-    if (path === '/details') return 'Detalhes Financeiros';
     if (path === '/statement') return 'Extrato';
-    if (path === '/settings') return 'Configurações';
     return 'Visão Geral';
-  };
-
-  const handleGlobalSearchSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (location.pathname !== '/statement' && globalQuery.trim()) {
-      const next = new URLSearchParams(searchParams);
-      next.set('q', globalQuery.trim());
-      navigate(`/statement?${next.toString()}`);
-    }
   };
 
   // Preserve active period/query parameters across top-level navigation links
@@ -127,7 +119,7 @@ const MainLayout = () => {
         className={`
           fixed inset-y-0 left-0 z-50 bg-bg-sidebar text-text-primary flex flex-col transition-all duration-200 ease-in-out lg:relative lg:translate-x-0 border-r border-border-default
           ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}
-          ${isCollapsed ? 'w-20' : 'w-72'}
+          ${isCollapsed ? 'w-20' : 'w-64'}
         `}
       >
         <div className={`p-5 flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'}`}>
@@ -186,22 +178,6 @@ const MainLayout = () => {
             );
           })}
         </nav>
-
-        {!isCollapsed && (
-          <div className="p-6 mt-auto">
-            <div className="bg-bg-app p-5 rounded-2xl border border-border-default shadow-sm">
-              <p className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-                Status do Plano
-              </p>
-              <div className="flex items-center justify-between mt-2">
-                <span className="text-sm font-medium text-text-primary">Plano Premium</span>
-                <span className="px-2 py-1 text-[10px] font-bold bg-primary-light text-primary rounded-full uppercase">
-                  Ativo
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
       </aside>
 
       {/* Main Content Area */}
@@ -234,34 +210,8 @@ const MainLayout = () => {
             <span className="text-lg font-semibold text-text-primary">{getPageTitle()}</span>
           </div>
 
-          {/* Global Search & Period Selector (§6.1) */}
-          <div className="flex flex-1 max-w-xl items-center gap-3 mx-auto">
-            <form
-              role="search"
-              onSubmit={handleGlobalSearchSubmit}
-              className="relative flex-1 hidden md:flex items-center"
-            >
-              <Search
-                className="w-4 h-4 text-text-muted absolute left-3.5 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                ref={searchInputRef}
-                type="search"
-                value={globalQuery}
-                onChange={(e) => setGlobalQuery(e.target.value)}
-                placeholder="Buscar transações ou categorias ( / ou Ctrl+K )"
-                aria-label="Buscar transações ou categorias"
-                className="w-full pl-9 pr-14 py-2 text-sm rounded-xl border border-border-default bg-bg-input text-text-primary placeholder:text-text-placeholder focus:outline-none focus:ring-2 focus:ring-focus-ring focus:border-focus-ring transition-all"
-              />
-              <kbd
-                aria-hidden="true"
-                className="hidden lg:inline-block absolute right-2.5 px-1.5 py-0.5 text-[10px] font-mono font-semibold text-text-muted bg-bg-card border border-border-default rounded"
-              >
-                /
-              </kbd>
-            </form>
-
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Period Selector */}
             <div className="flex items-center gap-1.5 bg-bg-input border border-border-default rounded-xl px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-focus-ring">
               <Calendar className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
               <label htmlFor="global-period-select" className="sr-only">
@@ -290,9 +240,7 @@ const MainLayout = () => {
                 </optgroup>
               </select>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2 sm:gap-4">
             <button
               type="button"
               onClick={togglePrivacy}
@@ -326,29 +274,13 @@ const MainLayout = () => {
               )}
             </button>
 
-            <button
-              type="button"
-              aria-label="Notificações"
-              title="Notificações"
-              className="min-w-9 min-h-9 p-2 text-text-muted hover:text-text-primary transition-colors relative rounded-lg hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-            >
-              <Bell className="w-5 h-5" aria-hidden="true" />
-              <span
-                aria-hidden="true"
-                className="absolute top-2 right-2 w-2 h-2 bg-error rounded-full border-2 border-bg-header"
-              />
-            </button>
-
-            <div className="flex items-center gap-3 pl-3 sm:pl-5 border-l border-border-default">
-              <div className="text-right hidden sm:block">
-                <p className="text-sm font-semibold text-text-primary">
-                  {user?.email || 'Usuário'}
-                </p>
-                <p className="text-xs text-text-muted">Administrador</p>
-              </div>
+            <div className="flex items-center gap-3 pl-3 sm:pl-4 border-l border-border-default">
+              <p className="text-sm font-medium text-text-secondary hidden sm:block max-w-[180px] truncate" title={user?.email || 'Usuário'}>
+                {user?.email || 'Usuário'}
+              </p>
               <div
                 aria-hidden="true"
-                className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-text-inverse font-bold shadow-sm"
+                className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-text-inverse text-sm font-bold shadow-sm shrink-0"
               >
                 {user?.email?.charAt(0).toUpperCase() || 'U'}
               </div>

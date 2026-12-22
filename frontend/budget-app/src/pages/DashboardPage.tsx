@@ -10,8 +10,6 @@ import {
   Pencil,
   PiggyBank,
   Check,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
 import { parseBRL } from '../utils/currency';
 import {
@@ -21,7 +19,6 @@ import {
 import { KpiCard } from '../shared/ui/KpiCard';
 import { MoneyDisplay } from '../shared/ui/MoneyDisplay';
 import { usePortalUrlState } from '../shared/hooks/usePortalUrlState';
-import { usePrivacyMask } from '../shared/hooks/usePrivacyMask';
 
 const formatDate = (date: string | null | undefined): string => {
   if (!date) return '—';
@@ -36,7 +33,6 @@ const formatDate = (date: string | null | undefined): string => {
 const DashboardPage = () => {
   const { data, updateMetadata } = useBudget();
   const { period, activeMonths, periodLabel } = usePortalUrlState();
-  const { isHidden, togglePrivacy } = usePrivacyMask();
   const [isEditingRealBalance, setIsEditingRealBalance] = useState(false);
   const [realBalanceInput, setRealBalanceInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -98,19 +94,6 @@ const DashboardPage = () => {
                   <PiggyBank size={18} aria-hidden="true" />
                   Saldo Real
                 </p>
-                <button
-                  type="button"
-                  onClick={togglePrivacy}
-                  aria-label={isHidden ? 'Mostrar Saldo Real' : 'Ocultar Saldo Real'}
-                  title={isHidden ? 'Mostrar valores' : 'Ocultar valores'}
-                  className="p-1 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors"
-                >
-                  {isHidden ? (
-                    <EyeOff className="w-3.5 h-3.5" aria-hidden="true" />
-                  ) : (
-                    <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-                  )}
-                </button>
               </div>
 
               {isEditingRealBalance ? (
@@ -200,7 +183,6 @@ const DashboardPage = () => {
           description={periodLabel}
           tooltip="Diferença exata entre Total Receitas e Total Despesas no período selecionado (Receitas − Despesas)."
           delta={comparison.netDelta}
-          showPrivacyToggle
         />
       </div>
 

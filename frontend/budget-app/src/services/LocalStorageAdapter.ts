@@ -62,17 +62,28 @@ export class LocalStorageAdapter implements IBudgetService {
       }
 
       // Step 2: For each expense category (excluding "Gastos Total"),
-      // sum all Transaction.valor where mes === m && categoria === cat in integer minor units; store as negative value
+      // sum all Transaction.valor where mes === m && categoria === cat in integer minor units.
+      // When the category uses signed amounts (negative = expense, positive = refund),
+      // preserve the signed net so cross-month refunds offset expenses; for legacy unsigned
+      // positive-only expense entries, normalize to the negative expense convention.
       for (const cat of Object.keys(expenses)) {
         if (cat === 'Gastos Total') continue;
         const expenseEntry = expenses[cat];
         if (!expenseEntry) continue;
 
+        const hasSignedExpenses = transactions.some(
+          t => t.categoria === cat && majorToMinor(t.valor) < 0
+        );
         const sumMinor = transactions
           .filter(t => t.mes === m && t.categoria === cat)
           .reduce((acc, t) => acc + majorToMinor(t.valor), 0);
 
-        expenseEntry.monthlyValues[m] = sumMinor === 0 ? 0 : minorToMajor(-Math.abs(sumMinor));
+        expenseEntry.monthlyValues[m] =
+          sumMinor === 0
+            ? 0
+            : hasSignedExpenses
+              ? minorToMajor(sumMinor)
+              : minorToMajor(-Math.abs(sumMinor));
         modifiedEntries.add(expenseEntry);
       }
 

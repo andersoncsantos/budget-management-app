@@ -9,7 +9,6 @@ import { CardSkeleton, ChartSkeleton } from './shared/ui/Skeleton';
 
 // Route-level code splitting (§4.2, §10.1)
 const DashboardPage = lazy(() => import('./pages/DashboardPage'));
-const BudgetDetailsPage = lazy(() => import('./pages/BudgetDetailsPage'));
 const StatementPage = lazy(() => import('./pages/StatementPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 
@@ -93,12 +92,8 @@ function AppRoutes() {
             }
           >
             <Route index element={<DashboardPage />} />
-            <Route path="details" element={<BudgetDetailsPage />} />
             <Route path="statement" element={<StatementPage />} />
-            <Route
-              path="settings"
-              element={<div>Página de Configurações (Em Breve)</div>}
-            />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
       </Suspense>
