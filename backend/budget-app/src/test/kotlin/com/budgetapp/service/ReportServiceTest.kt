@@ -146,4 +146,49 @@ class ReportServiceTest {
 		assertNotNull(transportCategory)
 		assertEquals(BigDecimal("25.00"), transportCategory!!.totalAmount)
 	}
+
+	@Test
+	fun `test getFinancialSummary nets refunds inside expense categories`() {
+		val userId = UUID.randomUUID()
+		val transactions = listOf(
+			Transaction(
+				id = UUID.randomUUID(),
+				userId = userId,
+				amount = BigDecimal("148944.97"),
+				date = LocalDate.of(2026, 1, 10),
+				category = "Receita",
+				description = "Salário",
+				type = TransactionType.INCOME
+			),
+			Transaction(
+				id = UUID.randomUUID(),
+				userId = userId,
+				amount = BigDecimal("1919.85"),
+				date = LocalDate.of(2026, 11, 15),
+				category = "Compras",
+				description = "Amazon",
+				type = TransactionType.EXPENSE
+			),
+			Transaction(
+				id = UUID.randomUUID(),
+				userId = userId,
+				amount = BigDecimal("1258.99"),
+				date = LocalDate.of(2026, 11, 30),
+				category = "Compras",
+				description = "DEV PIX AMAZON.COM.28/11",
+				type = TransactionType.INCOME
+			)
+		)
+
+		`when`(transactionRepository.findByUserId(userId)).thenReturn(transactions)
+
+		val result = reportService.getFinancialSummary(userId)
+
+		assertEquals(BigDecimal("148944.97"), result.totalIncome)
+		assertEquals(BigDecimal("660.86"), result.totalExpenses)
+		assertEquals(BigDecimal("148284.11"), result.netSavings)
+		assertEquals(1, result.categoryBreakdown.size)
+		assertEquals("Compras", result.categoryBreakdown[0].category)
+		assertEquals(BigDecimal("660.86"), result.categoryBreakdown[0].totalAmount)
+	}
 }
