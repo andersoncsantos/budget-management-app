@@ -175,11 +175,11 @@ describe('Shared Primitives — Dialog & ErrorBoundary (§4.2, §9)', () => {
     );
 
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('open');
     expect(screen.getByText('Confirmar Exclusão')).toBeInTheDocument();
 
-    // Escape closes the modal
-    fireEvent.keyDown(document, { key: 'Escape' });
+    // Cancel event (Escape on native <dialog>) closes the modal
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

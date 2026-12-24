@@ -62,6 +62,7 @@ const DashboardPage = () => {
 
   const handleRealBalanceKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
       handleRealBalanceSave();
     } else if (e.key === 'Escape') {
       setIsEditingRealBalance(false);

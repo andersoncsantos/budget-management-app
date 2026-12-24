@@ -5,10 +5,18 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Orçamento Pessoal</title>
+    <meta name="color-scheme" content="light dark" />
     <script>
       // Apply saved theme before paint to prevent flash of unstyled content
       (function() {
-        var theme = localStorage.getItem('app-theme');
+        var theme = null;
+        try {
+          theme = localStorage.getItem('app-theme');
+        } catch (e) {}
+        var meta = document.querySelector('meta[name="color-scheme"]');
+        if (meta) {
+          meta.setAttribute('content', theme === 'dark' || theme === 'light' ? theme : 'light dark');
+        }
         if (!theme) {
           theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         }

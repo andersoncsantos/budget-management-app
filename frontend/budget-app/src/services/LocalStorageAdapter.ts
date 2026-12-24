@@ -126,12 +126,12 @@ export class LocalStorageAdapter implements IBudgetService {
 
   getBudgetData(): BudgetData {
     // Return a deep copy to prevent external mutation
-    return JSON.parse(JSON.stringify({
+    return structuredClone({
       metadata: this.state.metadata,
       income: this.state.income,
       expenses: this.state.expenses,
       balance: this.state.balance,
-    }));
+    });
   }
 
   getTransactions(): Transaction[] {

@@ -194,11 +194,11 @@ describe('Phase 5 Vertical Slice — StatementPage Data Grid, URL State & Access
     fireEvent.click(editBtn);
 
     const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(dialog).toHaveAttribute('open');
     expect(within(dialog).getByLabelText(/Descrição/i)).toHaveValue('Supermercado Extra');
 
-    // Close edit modal with Escape
-    fireEvent.keyDown(document, { key: 'Escape' });
+    // Close edit modal with Escape (native <dialog> cancel event)
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
     // Open Delete modal and verify accessible dialog

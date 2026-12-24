@@ -9,20 +9,22 @@ export interface DialogProps {
   readonly children: ReactNode;
   readonly footer?: ReactNode;
   readonly maxWidthClass?: string;
+  readonly closeOnBackdropClick?: boolean;
 }
 
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
+function isPointerOutside(e: PointerEvent, dialog: HTMLDialogElement): boolean {
+  const rect = dialog.getBoundingClientRect();
+  return (
+    e.clientX < rect.left ||
+    e.clientX > rect.right ||
+    e.clientY < rect.top ||
+    e.clientY > rect.bottom
+  );
+}
 
 /**
- * Accessible modal dialog primitive with WCAG 2.2 AA focus trapping, Escape handling,
- * scroll locking, and focus restoration (§6.1, §9).
+ * Accessible native `<dialog>` modal primitive using `showModal()`, top-layer rendering,
+ * browser-managed focus containment/restoration, `Esc` handling, and `overscroll-behavior: contain` (§6.1, §9).
  */
 export function Dialog({
   isOpen,
@@ -32,131 +34,96 @@ export function Dialog({
   children,
   footer,
   maxWidthClass = 'max-w-lg',
+  closeOnBackdropClick = true,
 }: DialogProps) {
   const titleId = useId();
   const descriptionId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const previousActiveElementRef = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
+    const dialog = dialogRef.current;
+    if (!dialog) return;
 
-    previousActiveElementRef.current = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-
-    // Focus the first interactive control inside the dialog, or the dialog container itself
-    const timer = window.setTimeout(() => {
-      const container = dialogRef.current;
-      if (!container) return;
-      const focusables = container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR);
-      const first = focusables[0];
-      if (first) {
-        first.focus();
-      } else {
-        container.focus();
+    if (isOpen) {
+      if (!dialog.open) {
+        dialog.showModal();
       }
-    }, 0);
-
-    return () => {
-      window.clearTimeout(timer);
-      document.body.style.overflow = previousOverflow;
-      previousActiveElementRef.current?.focus?.();
-    };
+    } else if (dialog.open) {
+      dialog.close();
+    }
   }, [isOpen]);
 
+  // Progressive enhancement fallback for light dismiss where `closedby` is unsupported
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !closeOnBackdropClick) return;
+    const dialog = dialogRef.current;
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
+    let pressedOutside = false;
+    const handlePointerDown = (e: PointerEvent) => {
+      pressedOutside = isPointerOutside(e, dialog);
+    };
+    const handlePointerUp = (e: PointerEvent) => {
+      if (pressedOutside && isPointerOutside(e, dialog)) {
         onClose();
-        return;
       }
-
-      if (e.key === 'Tab') {
-        const container = dialogRef.current;
-        if (!container) return;
-        const focusables = Array.from(
-          container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
-        );
-        if (focusables.length === 0) {
-          e.preventDefault();
-          return;
-        }
-        const first = focusables[0]!;
-        const last = focusables[focusables.length - 1]!;
-        const active = document.activeElement as HTMLElement | null;
-
-        if (e.shiftKey) {
-          if (active === first || !container.contains(active)) {
-            e.preventDefault();
-            last.focus();
-          }
-        } else {
-          if (active === last || !container.contains(active)) {
-            e.preventDefault();
-            first.focus();
-          }
-        }
-      }
+      pressedOutside = false;
     };
 
-    document.addEventListener('keydown', handleKeyDown);
-    return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
+    dialog.addEventListener('pointerdown', handlePointerDown);
+    dialog.addEventListener('pointerup', handlePointerUp);
+    return () => {
+      dialog.removeEventListener('pointerdown', handlePointerDown);
+      dialog.removeEventListener('pointerup', handlePointerUp);
+    };
+  }, [isOpen, closeOnBackdropClick, onClose]);
 
   if (!isOpen) return null;
 
+  const closedByProp = {
+    closedby: closeOnBackdropClick ? 'any' : 'closerequest',
+  } as Record<string, string>;
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-bg-overlay"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) {
-          onClose();
-        }
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      aria-describedby={description ? descriptionId : undefined}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
       }}
+      {...closedByProp}
+      className={`modern-dialog bg-bg-modal text-text-primary w-full ${maxWidthClass} m-auto p-0 rounded-2xl shadow-xl border border-border-default flex-col max-h-[90dvh] overflow-hidden focus:outline-none`}
     >
-      <div
-        ref={dialogRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={description ? descriptionId : undefined}
-        tabIndex={-1}
-        onMouseDown={(e) => e.stopPropagation()}
-        className={`bg-bg-modal w-full ${maxWidthClass} rounded-2xl shadow-xl border border-border-default flex flex-col max-h-[90vh] focus:outline-none`}
-      >
-        <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-border-default">
-          <div>
-            <h2 id={titleId} className="text-lg font-bold text-text-primary">
-              {title}
-            </h2>
-            {description && (
-              <p id={descriptionId} className="text-xs text-text-muted mt-0.5">
-                {description}
-              </p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar janela"
-            className="min-w-8 min-h-8 p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors"
-          >
-            <X className="w-5 h-5" aria-hidden="true" />
-          </button>
+      <div className="flex items-start justify-between gap-4 px-6 py-4 border-b border-border-default">
+        <div>
+          <h1 id={titleId} className="text-lg font-bold text-text-primary">
+            {title}
+          </h1>
+          {description && (
+            <p id={descriptionId} className="text-xs text-text-muted mt-0.5">
+              {description}
+            </p>
+          )}
         </div>
-
-        <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
-
-        {footer && (
-          <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-default bg-bg-elevated/40 rounded-b-2xl">
-            {footer}
-          </div>
-        )}
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Fechar janela"
+          className="min-w-8 min-h-8 p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors"
+        >
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
       </div>
-    </div>
+
+      <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
+
+      {footer && (
+        <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-border-default bg-bg-elevated/40">
+          {footer}
+        </div>
+      )}
+    </dialog>
   );
 }
