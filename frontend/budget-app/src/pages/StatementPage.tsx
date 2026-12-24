@@ -155,6 +155,7 @@ const EditTransactionModal = ({
         title="Editar Transação"
         description={`#${transaction.id.slice(0, 8)}`}
         maxWidthClass="max-w-2xl"
+        closeOnBackdropClick={!isDirty}
         footer={
           <>
             <button
@@ -908,12 +909,17 @@ const StatementPage = () => {
         </div>
       )}
 
-      <div className="overflow-x-auto bg-bg-card rounded-2xl border border-border-default shadow-sm">
-        <table className="w-full border-collapse text-sm min-w-[900px]">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={`Tabela de extrato de transações (${periodLabel})`}
+        className="statement-table-region overflow-auto max-h-[70vh] bg-bg-card rounded-2xl border border-border-default shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+      >
+        <table className="statement-responsive-table w-full border-collapse text-sm min-w-[900px]">
           <caption className="sr-only">
             Extrato de transações financeiras ({periodLabel})
           </caption>
-          <thead className="bg-bg-elevated border-b border-border-default">
+          <thead className="sticky top-0 z-10 bg-bg-elevated border-b border-border-default">
             <tr>
               <th
                 scope="col"
@@ -999,7 +1005,7 @@ const StatementPage = () => {
             {paginatedTransactions.length > 0 ? (
               paginatedTransactions.map((tx) => (
                 <tr key={tx.id} className="hover:bg-bg-elevated/30 transition-colors">
-                  <td className={`${cellPadding} text-left`}>
+                  <td data-label="Selecionar" className={`${cellPadding} text-left`}>
                     <input
                       type="checkbox"
                       checked={selectedTransactionIds.includes(tx.id)}
@@ -1009,20 +1015,23 @@ const StatementPage = () => {
                     />
                   </td>
                   <td
+                    data-label="Data"
                     className={`${cellPadding} text-text-secondary font-medium tabular-nums`}
                   >
                     {tx.data}
                   </td>
-                  <td className={cellPadding}>
+                  <td data-label="Categoria" className={cellPadding}>
                     <CategoryBadge categoria={tx.categoria} />
                   </td>
                   <td
+                    data-label="Descrição"
                     className={`${cellPadding} text-text-primary max-w-xs truncate`}
                     title={tx.descricao ?? ''}
                   >
                     {tx.descricao}
                   </td>
                   <td
+                    data-label="Valor"
                     className={`${cellPadding} text-right font-mono font-semibold tabular-nums ${
                       tx.valor >= 0 ? 'text-positive' : 'text-negative'
                     }`}
@@ -1030,6 +1039,7 @@ const StatementPage = () => {
                     <MoneyDisplay value={tx.valor} signDisplay="exceptZero" />
                   </td>
                   <td
+                    data-label="Banco"
                     className={`${cellPadding} text-sm font-semibold ${
                       tx.banco ? bancoBadgeClass(tx.banco) : 'text-text-disabled'
                     }`}
@@ -1037,7 +1047,7 @@ const StatementPage = () => {
                     {tx.banco ?? '—'}
                   </td>
                   {showActionButtons && (
-                    <td className={`${cellPadding} text-left space-x-2`}>
+                    <td data-label="Ações" className={`${cellPadding} text-left space-x-2`}>
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(tx.id)}

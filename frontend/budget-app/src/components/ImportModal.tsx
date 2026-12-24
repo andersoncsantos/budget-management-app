@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { X, Upload, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
+import { Upload, FileText, CheckCircle2, AlertCircle, Loader2 } from 'lucide-react';
 import { ImportService, normalizeDateToISO, monthFromISO, parseAmount, isValidDescription } from '../services/ImportService';
 import { useBudget } from '../context/useBudget';
 import type { Transaction } from '../services/IBudgetService';
+import { Dialog } from '../shared/ui/Dialog';
 
 interface ImportModalProps {
   isOpen: boolean;
@@ -203,16 +204,7 @@ const ImportModalContent = ({ onClose }: { onClose: () => void }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-bg-overlay">
-      <div className="bg-bg-modal w-full max-w-lg rounded-3xl shadow-xl border border-border-default overflow-hidden transition-all animate-in fade-in zoom-in duration-200">
-        <div className="flex items-center justify-between p-6 border-b border-border-default">
-          <h3 className="text-xl font-bold text-text-primary">Importar Dados Financeiros</h3>
-          <button onClick={onClose} className="p-2 hover:bg-bg-elevated rounded-full transition-colors text-text-muted hover:text-text-secondary">
-            <X className="w-5 h-5" />
-          </button>
-        </div>
-
-        <div className="p-6 space-y-6">
+    <div className="space-y-6">
           {!importResult ? (
             <div className="space-y-6">
               <div
@@ -223,12 +215,13 @@ const ImportModalContent = ({ onClose }: { onClose: () => void }) => {
                 <input
                   type="file"
                   accept=".csv,.pdf"
+                  aria-label="Selecionar arquivo CSV ou PDF para importação"
                   onChange={handleFileChange}
                   className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                 />
                 <div className="flex flex-col items-center gap-3">
                   <div className={`p-3 rounded-full ${file ? 'bg-primary text-text-inverse' : 'bg-bg-surface text-text-muted group-hover:text-primary'}`}>
-                    <Upload className="w-6 h-6" />
+                    <Upload className="w-6 h-6" aria-hidden="true" />
                   </div>
                   <div>
                     <p className="text-sm font-semibold text-text-secondary">
@@ -255,18 +248,19 @@ const ImportModalContent = ({ onClose }: { onClose: () => void }) => {
               )}
 
               <button
+                type="button"
                 onClick={handleImport}
                 disabled={!file || isProcessing}
                 className="w-full py-4 px-6 bg-primary hover:bg-primary-hover disabled:bg-text-disabled text-text-inverse font-bold rounded-2xl transition-all shadow-primary flex items-center justify-center gap-3"
               >
                 {isProcessing ? (
                   <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
                     Processando...
                   </>
                 ) : (
                   <>
-                    <FileText className="w-5 h-5" />
+                    <FileText className="w-5 h-5" aria-hidden="true" />
                     Iniciar Importação
                   </>
                 )}
@@ -276,19 +270,19 @@ const ImportModalContent = ({ onClose }: { onClose: () => void }) => {
             <div className="space-y-6">
               <div className="grid grid-cols-3 gap-4">
                 <div className="p-4 bg-bg-success rounded-2xl border border-success/30 text-center">
-                  <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" />
+                  <CheckCircle2 className="w-6 h-6 text-success mx-auto mb-2" aria-hidden="true" />
                   <p className="text-lg font-bold text-success">{importResult.successCount}</p>
                   <p className="text-xs text-success/80">Importadas</p>
                 </div>
                 {importResult.skippedCount > 0 && (
                   <div className="p-4 bg-bg-warning rounded-2xl border border-warning/30 text-center">
-                    <AlertCircle className="w-6 h-6 text-warning mx-auto mb-2" />
+                    <AlertCircle className="w-6 h-6 text-warning mx-auto mb-2" aria-hidden="true" />
                     <p className="text-lg font-bold text-warning">{importResult.skippedCount}</p>
                     <p className="text-xs text-warning/80">Ignoradas</p>
                   </div>
                 )}
                 <div className="p-4 bg-bg-error rounded-2xl border border-error/30 text-center">
-                  <AlertCircle className="w-6 h-6 text-error mx-auto mb-2" />
+                  <AlertCircle className="w-6 h-6 text-error mx-auto mb-2" aria-hidden="true" />
                   <p className="text-lg font-bold text-error">{importResult.errorCount}</p>
                   <p className="text-xs text-error/80">Erros</p>
                 </div>
@@ -302,8 +296,12 @@ const ImportModalContent = ({ onClose }: { onClose: () => void }) => {
                 <div className="max-h-60 overflow-y-auto space-y-2 p-4 rounded-xl border bg-bg-error border-error/30">
                   <p className="text-xs font-semibold mb-2 text-error">Detalhes:</p>
                   {importResult.errors.slice(0, 20).map((err, i) => (
-                    <div key={i} className="text-xs flex gap-2"
-                         style={{ color: err.message.includes('duplicado') ? '#92400e' : '#991b1b' }}>
+                    <div
+                      key={i}
+                      className={`text-xs flex gap-2 ${
+                        err.message.includes('duplicado') ? 'text-warning' : 'text-error'
+                      }`}
+                    >
                       <span className="font-bold shrink-0">Linha {err.line ?? '—'}:</span>
                       <span>{err.message}</span>
                     </div>
@@ -317,6 +315,7 @@ const ImportModalContent = ({ onClose }: { onClose: () => void }) => {
               )}
 
               <button
+                type="button"
                 onClick={onClose}
                 className="w-full py-4 px-6 bg-bg-elevated hover:bg-border-hover text-text-primary font-bold rounded-2xl transition-all"
               >
@@ -324,15 +323,21 @@ const ImportModalContent = ({ onClose }: { onClose: () => void }) => {
               </button>
             </div>
           )}
-        </div>
-      </div>
     </div>
   );
 };
 
 const ImportModal = ({ isOpen, onClose }: ImportModalProps) => {
-  if (!isOpen) return null;
-  return <ImportModalContent onClose={onClose} />;
+  return (
+    <Dialog
+      isOpen={isOpen}
+      onClose={onClose}
+      title="Importar Dados Financeiros"
+      maxWidthClass="max-w-lg"
+    >
+      <ImportModalContent onClose={onClose} />
+    </Dialog>
+  );
 };
 
 export default ImportModal;

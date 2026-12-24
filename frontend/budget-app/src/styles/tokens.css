@@ -7,6 +7,15 @@
    ──────────────────────────────────────────────────────────────────── */
 
 :root {
+  color-scheme: light dark;
+
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
   /* Backgrounds — elevation hierarchy (OKLCH) */
   --color-bg-app: oklch(0.984 0.003 247.86);       /* ~#F8FAFC */
   --color-bg-sidebar: oklch(1 0 0);                /* #FFFFFF */

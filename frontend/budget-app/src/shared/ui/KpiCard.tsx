@@ -1,4 +1,4 @@
-import { useState, useId } from 'react';
+import { useState, useId, useRef, useEffect } from 'react';
 import { HelpCircle, Eye, EyeOff, type LucideIcon } from 'lucide-react';
 import type { CurrencyCode, Money } from '../lib/money';
 import { MoneyDisplay } from './MoneyDisplay';
@@ -84,7 +84,21 @@ export function KpiCard({
 }: KpiCardProps) {
   const [isTooltipOpen, setIsTooltipOpen] = useState(false);
   const tooltipId = useId();
+  const popoverRef = useRef<HTMLDivElement>(null);
   const { isHidden, togglePrivacy } = usePrivacyMask();
+
+  useEffect(() => {
+    const el = popoverRef.current;
+    if (!el) return;
+    const handleToggle = (e: Event) => {
+      const toggleEvent = e as Event & { newState?: string };
+      if (toggleEvent.newState) {
+        setIsTooltipOpen(toggleEvent.newState === 'open');
+      }
+    };
+    el.addEventListener('toggle', handleToggle);
+    return () => el.removeEventListener('toggle', handleToggle);
+  }, []);
 
   if (isLoading) {
     return <CardSkeleton label={`Carregando ${title}`} />;
@@ -129,22 +143,34 @@ export function KpiCard({
                 type="button"
                 aria-label={`Informações sobre ${title}`}
                 aria-expanded={isTooltipOpen}
-                aria-describedby={isTooltipOpen ? tooltipId : undefined}
-                onClick={() => setIsTooltipOpen((prev) => !prev)}
-                onBlur={() => setIsTooltipOpen(false)}
+                popoverTarget={tooltipId}
+                onClick={() => {
+                  const el = popoverRef.current as (HTMLDivElement & { togglePopover?: () => boolean }) | null;
+                  if (el?.togglePopover) {
+                    el.togglePopover();
+                  } else {
+                    setIsTooltipOpen((prev) => !prev);
+                  }
+                }}
                 className="min-w-7 min-h-7 p-1.5 rounded-lg text-text-muted hover:text-text-primary hover:bg-bg-elevated focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring transition-colors"
               >
                 <HelpCircle className="w-4 h-4" aria-hidden="true" />
               </button>
-              {isTooltipOpen && (
-                <div
-                  id={tooltipId}
-                  role="tooltip"
-                  className="absolute right-0 top-9 z-30 w-64 p-3 rounded-xl bg-bg-tooltip text-text-inverse text-xs shadow-lg border border-border-default leading-relaxed"
-                >
-                  {tooltip}
-                </div>
-              )}
+              <div
+                ref={popoverRef}
+                id={tooltipId}
+                role="tooltip"
+                popover="auto"
+                style={
+                  typeof HTMLElement !== 'undefined' &&
+                  Object.hasOwn(HTMLElement.prototype, 'popover')
+                    ? undefined
+                    : { display: isTooltipOpen ? 'block' : 'none' }
+                }
+                className="kpi-toggletip w-64 p-3 rounded-xl bg-bg-tooltip text-text-inverse text-xs shadow-lg border border-border-default leading-relaxed"
+              >
+                {tooltip}
+              </div>
             </div>
           )}
         </div>

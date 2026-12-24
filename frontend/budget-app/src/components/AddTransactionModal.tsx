@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { ModalHeader } from './transactions/ModalHeader';
 import { TransactionForm } from './TransactionForm';
 import './AddTransactionModal.css';
@@ -9,58 +9,75 @@ interface AddTransactionModalProps {
 }
 
 const AddTransactionModal = ({ isOpen, onClose }: AddTransactionModalProps) => {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
   useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+
+    if (isOpen) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
+    const dialog = dialogRef.current;
+    if (!dialog || 'closedBy' in HTMLDialogElement.prototype) return;
+
+    let pressedOutside = false;
+    const isOutside = (e: PointerEvent) => {
+      const r = dialog.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
-  }, [isOpen]);
+    const onDown = (e: PointerEvent) => { pressedOutside = isOutside(e); };
+    const onUp = (e: PointerEvent) => {
+      if (pressedOutside && isOutside(e)) onClose();
+      pressedOutside = false;
+    };
+
+    dialog.addEventListener('pointerdown', onDown);
+    dialog.addEventListener('pointerup', onUp);
+    return () => {
+      dialog.removeEventListener('pointerdown', onDown);
+      dialog.removeEventListener('pointerup', onUp);
+    };
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
-  const handleBackdrop = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget) onClose();
-  };
+  const closedByProp = { closedby: 'any' } as Record<string, string>;
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialogRef}
       aria-labelledby="modal-title"
       aria-describedby="modal-subtitle"
-      onMouseDown={handleBackdrop}
-      className="fixed inset-0 z-50 flex items-start sm:items-center justify-center p-0 sm:p-4 bg-bg-overlay overflow-y-auto"
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      {...closedByProp}
+      className="modern-dialog add-transaction-modal m-auto p-0 w-full sm:max-w-[560px] bg-bg-modal text-text-primary sm:rounded-2xl rounded-none shadow-xl border border-border-default overflow-hidden flex-col max-h-[100dvh] sm:max-h-[92dvh] focus:outline-none"
     >
-      <div
-        onMouseDown={(e) => e.stopPropagation()}
-        className="add-transaction-modal relative w-full sm:max-w-[560px] bg-bg-modal sm:rounded-2xl rounded-none shadow-xl border border-border-default overflow-hidden flex flex-col max-h-[100dvh] sm:max-h-[92vh]"
-      >
-        <ModalHeader
-          title="Adicionar Transação"
-          subtitle="Registre uma nova despesa ou receita."
-          onClose={onClose}
-        />
+      <ModalHeader
+        title="Adicionar Transação"
+        subtitle="Registre uma nova despesa ou receita."
+        onClose={onClose}
+      />
 
-        <TransactionForm
-          key={isOpen ? 'open' : 'closed'}
-          onClose={onClose}
-          onSuccess={() => {
-            window.setTimeout(onClose, 700);
-          }}
-        />
-      </div>
-    </div>
+      <TransactionForm
+        key={isOpen ? 'open' : 'closed'}
+        onClose={onClose}
+        onSuccess={() => {
+          window.setTimeout(onClose, 700);
+        }}
+      />
+    </dialog>
   );
 };
 
