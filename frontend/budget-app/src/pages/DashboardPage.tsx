@@ -31,14 +31,15 @@ const formatDate = (date: string | null | undefined): string => {
 };
 
 const DashboardPage = () => {
-  const { data, updateMetadata } = useBudget();
-  const { period, activeMonths, periodLabel } = usePortalUrlState();
+  const { data, getBudgetDataForYear, updateMetadata } = useBudget();
+  const { year, period, activeMonths, periodLabel } = usePortalUrlState();
   const [isEditingRealBalance, setIsEditingRealBalance] = useState(false);
   const [realBalanceInput, setRealBalanceInput] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const { totalIncome, totalExpenses, netBalance } = calculateKpiSummary(data, activeMonths);
-  const comparison = calculateDashboardComparison(data, period, activeMonths);
+  const yearData = getBudgetDataForYear(year);
+  const { totalIncome, totalExpenses, netBalance } = calculateKpiSummary(yearData, activeMonths);
+  const comparison = calculateDashboardComparison(yearData, period, activeMonths);
 
   useEffect(() => {
     if (isEditingRealBalance && inputRef.current) {
@@ -75,7 +76,7 @@ const DashboardPage = () => {
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
             <h1 className="text-3xl font-bold text-text-primary tracking-tight">
-              Orçamento 2026
+              {year === 'ALL' ? 'Orçamento (Todos os anos)' : `Orçamento ${year}`}
             </h1>
             <span className="px-3 py-1 text-xs font-semibold rounded-full bg-primary-light text-primary border border-primary/20">
               {periodLabel}
@@ -187,7 +188,7 @@ const DashboardPage = () => {
         />
       </div>
 
-      <AnalyticsSection activeMonths={activeMonths} periodLabel={periodLabel} />
+      <AnalyticsSection data={yearData} activeMonths={activeMonths} periodLabel={periodLabel} />
     </div>
   );
 };

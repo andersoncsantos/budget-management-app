@@ -22,6 +22,7 @@ import {
   calculateBudgetMatrixFromTransactions,
   calculateCategoryDistribution,
   calculateMonthlySummary,
+  parseISODateParts,
   reconcileBudgetData,
 } from '../features/budgets';
 
@@ -89,7 +90,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const saveEntry = useCallback(
     (entry: BudgetEntryInput) => {
       const { category, categoryId, description, amount, date, banco } = entry;
-      const month = new Date(date).toLocaleString('en-US', { month: 'short' }) as Month;
+      const month = getMonthFromDate(date);
 
       if (useApi && user?.userId) {
         const isExpense = amount < 0;
@@ -208,8 +209,8 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           let imported = response.importedRecords;
           let skipped = 0;
           const allErrors: ImportErrorDetail[] = response.errors
-            .filter(e => e.line !== null)
-            .map(e => ({ line: e.line ?? undefined, message: e.message }));
+            .filter(e => e.line === null)
+            .map(e => ({ line: undefined, message: e.message }));
 
           for (let i = 0; i < ts.length; i++) {
             const row = ts[i];
@@ -340,21 +341,57 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const transactions = useApi ? apiTransactions : localTransactions;
 
+  const availableYears = useMemo<number[]>(() => {
+    const years = new Set<number>([new Date().getFullYear()]);
+    for (const tx of transactions) {
+      const parsed = parseISODateParts(tx.data);
+      if (parsed) {
+        years.add(parsed.year);
+      }
+    }
+    return Array.from(years).sort((a, b) => b - a);
+  }, [transactions]);
+
+  const resolvedApiMetadata: BudgetMetadata = useMemo(
+    () => ({
+      ...localData.metadata,
+      ...(apiMetadata
+        ? {
+            realBalance: apiMetadata.realBalance,
+            updatedDate: apiMetadata.updatedDate || localData.metadata.updatedDate,
+          }
+        : {}),
+    }),
+    [localData.metadata, apiMetadata]
+  );
+
   // Calculate data from API transactions when in API mode using integer minor-unit domain functions
   const calculatedData: BudgetData = useMemo(() => {
     if (useApi) {
-      const resolvedMetadata: BudgetMetadata = {
-        ...localData.metadata,
-        ...(apiMetadata ? {
-          realBalance: apiMetadata.realBalance,
-          updatedDate: apiMetadata.updatedDate || localData.metadata.updatedDate,
-        } : {}),
-      };
-
-      return calculateBudgetMatrixFromTransactions(apiTransactions, resolvedMetadata);
+      return calculateBudgetMatrixFromTransactions(apiTransactions, resolvedApiMetadata);
     }
     return reconcileBudgetData(localData);
-  }, [useApi, apiTransactions, localData, apiMetadata]);
+  }, [useApi, apiTransactions, resolvedApiMetadata, localData]);
+
+  const getBudgetDataForYear = useCallback(
+    (year: number | 'ALL'): BudgetData => {
+      if (useApi) {
+        if (year === 'ALL') return calculatedData;
+        return calculateBudgetMatrixFromTransactions(apiTransactions, resolvedApiMetadata, {
+          year,
+          mode: 'YEAR',
+        });
+      }
+      if (year === 'ALL' || year === new Date().getFullYear()) {
+        return calculatedData;
+      }
+      return calculateBudgetMatrixFromTransactions(localTransactions, localData.metadata, {
+        year,
+        mode: 'YEAR',
+      });
+    },
+    [useApi, calculatedData, apiTransactions, resolvedApiMetadata, localTransactions, localData.metadata]
+  );
 
   // Calculate totals for the current data source from the single reconciled matrix
   const calculateTotalForMonth = useCallback(
@@ -385,6 +422,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     () => ({
       data: calculatedData,
       transactions,
+      availableYears,
       months,
       useApi,
       saveEntry,
@@ -392,6 +430,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       updateTransaction,
       deleteTransaction,
       updateMetadata,
+      getBudgetDataForYear,
       calculateTotalForMonth,
       getCategoryDistribution,
       getCategories,
@@ -399,6 +438,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [
       calculatedData,
       transactions,
+      availableYears,
       months,
       useApi,
       saveEntry,
@@ -406,6 +446,7 @@ export const BudgetProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       updateTransaction,
       deleteTransaction,
       updateMetadata,
+      getBudgetDataForYear,
       calculateTotalForMonth,
       getCategoryDistribution,
       getCategories,

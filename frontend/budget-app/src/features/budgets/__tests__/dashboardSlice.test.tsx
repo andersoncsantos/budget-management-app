@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { ReactNode } from 'react';
@@ -138,5 +138,81 @@ describe('Phase 4 Vertical Slice — Dashboard & Analytics Modernization', () =>
     // Non-color-only status text in Consumo por Categoria
     const consumptionSection = screen.getByRole('region', { name: 'Consumo por Categoria' });
     expect(consumptionSection).toHaveTextContent(/Referência:/);
+  });
+
+  it('scopes Dashboard KPIs, heading, and drill-down link to ?year=2027 in API mode', async () => {
+    const mockFetch = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
+    global.fetch = mockFetch as unknown as typeof fetch;
+
+    window.localStorage.setItem('authToken', 'token-2027');
+    window.localStorage.setItem('userId', 'user-2027');
+    window.localStorage.setItem('userEmail', 'user@example.com');
+
+    mockFetch.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/transactions')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              id: 'tx-2026',
+              userId: 'user-2027',
+              amount: 4000,
+              date: '2026-01-10',
+              category: 'Receita',
+              description: 'Salário 2026',
+              bank: 'Itaú',
+              type: 'INCOME',
+            },
+            {
+              id: 'tx-2027-inc',
+              userId: 'user-2027',
+              amount: 9000,
+              date: '2027-01-10',
+              category: 'Receita',
+              description: 'Salário 2027',
+              bank: 'Itaú',
+              type: 'INCOME',
+            },
+            {
+              id: 'tx-2027-exp',
+              userId: 'user-2027',
+              amount: 1500,
+              date: '2027-01-15',
+              category: 'Contas',
+              description: 'Aluguel 2027',
+              bank: 'Nubank',
+              type: 'EXPENSE',
+            },
+          ],
+        } as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ realBalance: 0, updatedDate: null }),
+      } as Response);
+    });
+
+    render(<DashboardPage />, { wrapper: createDashboardWrapper('/?year=2027&period=Jan') });
+
+    expect(screen.getByText('Orçamento 2027')).toBeInTheDocument();
+    expect(screen.getAllByText('Jan 2027').length).toBeGreaterThanOrEqual(1);
+
+    await waitFor(() => {
+      expect(screen.getByRole('article', { name: 'Total Receitas' })).toHaveTextContent(
+        /R\$\s*9\.000,00/
+      );
+      expect(screen.getByRole('article', { name: 'Total Despesas' })).toHaveTextContent(
+        /R\$\s*1\.500,00/
+      );
+      expect(screen.getByRole('article', { name: 'Saldo Líquido' })).toHaveTextContent(
+        /R\$\s*7\.500,00/
+      );
+    });
+
+    const drillDownLink = screen.getByRole('link', { name: /Ver extrato detalhado/i });
+    expect(drillDownLink).toHaveAttribute('href', '/statement?year=2027&period=Jan');
   });
 });

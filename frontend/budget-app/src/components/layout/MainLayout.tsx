@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
+import { useBudget } from '../../context/useBudget';
 import {
   LayoutDashboard,
   Wallet,
@@ -21,6 +22,7 @@ import { ALL_MONTHS } from '../../features/budgets';
 import {
   usePortalUrlState,
   type PortalPeriodCode,
+  type PortalYear,
 } from '../../shared/hooks/usePortalUrlState';
 import { usePrivacyMask } from '../../shared/hooks/usePrivacyMask';
 import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
@@ -35,9 +37,14 @@ const MainLayout = () => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const { availableYears } = useBudget();
   const { isHidden, togglePrivacy } = usePrivacyMask();
-  const { period, setPeriod, searchParams } = usePortalUrlState();
+  const { year, setYear, period, setPeriod, searchParams } = usePortalUrlState();
   const location = useLocation();
+
+  const yearOptions = Array.from(
+    new Set([...availableYears, ...(year === 'ALL' ? [] : [year])])
+  ).sort((a, b) => b - a);
 
   // Global keyboard shortcut: "/" or Cmd/Ctrl+K focuses statement search when present
   useEffect(() => {
@@ -85,10 +92,12 @@ const MainLayout = () => {
     return 'Visão Geral';
   };
 
-  // Preserve active period/query parameters across top-level navigation links
+  // Preserve active year/period parameters across top-level navigation links
   const buildNavHref = (pathname: string) => {
     const preserved = new URLSearchParams();
+    const activeYear = searchParams.get('year');
     const activePeriod = searchParams.get('period');
+    if (activeYear) preserved.set('year', activeYear);
     if (activePeriod) preserved.set('period', activePeriod);
     const qs = preserved.toString();
     return qs ? `${pathname}?${qs}` : pathname;
@@ -211,6 +220,32 @@ const MainLayout = () => {
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
+            {/* Year Selector */}
+            <div className="flex items-center gap-1.5 bg-bg-input border border-border-default rounded-xl px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-focus-ring">
+              <label htmlFor="global-year-select" className="sr-only">
+                Ano de análise
+              </label>
+              <select
+                id="global-year-select"
+                aria-label="Ano de análise"
+                value={String(year)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  const nextYear: PortalYear =
+                    val === 'ALL' ? 'ALL' : Number.parseInt(val, 10);
+                  setYear(nextYear);
+                }}
+                className="bg-transparent text-xs sm:text-sm font-semibold text-text-primary outline-none cursor-pointer pr-1 tabular-nums"
+              >
+                <option value="ALL">Todos os anos</option>
+                {yearOptions.map((y) => (
+                  <option key={y} value={String(y)}>
+                    {y}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             {/* Period Selector */}
             <div className="flex items-center gap-1.5 bg-bg-input border border-border-default rounded-xl px-2.5 py-1.5 focus-within:ring-2 focus-within:ring-focus-ring">
               <Calendar className="w-4 h-4 text-text-muted shrink-0" aria-hidden="true" />
@@ -224,7 +259,9 @@ const MainLayout = () => {
                 onChange={(e) => setPeriod(e.target.value as PortalPeriodCode)}
                 className="bg-transparent text-xs sm:text-sm font-semibold text-text-primary outline-none cursor-pointer pr-1"
               >
-                <option value="YEAR">Ano Completo (2026)</option>
+                <option value="YEAR">
+                  {year === 'ALL' ? 'Ano Completo (Todos)' : `Ano Completo (${year})`}
+                </option>
                 <optgroup label="Trimestres Fiscais">
                   <option value="Q1">1º Trimestre (Jan–Mar)</option>
                   <option value="Q2">2º Trimestre (Abr–Jun)</option>
@@ -234,7 +271,7 @@ const MainLayout = () => {
                 <optgroup label="Meses">
                   {ALL_MONTHS.map((m) => (
                     <option key={m} value={m}>
-                      {m} / 2026
+                      {year === 'ALL' ? m : `${m} / ${year}`}
                     </option>
                   ))}
                 </optgroup>

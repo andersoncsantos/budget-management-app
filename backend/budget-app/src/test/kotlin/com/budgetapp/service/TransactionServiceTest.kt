@@ -1,5 +1,7 @@
 package com.budgetapp.service
 
+import com.budgetapp.dto.TransactionBatchRequest
+import com.budgetapp.dto.TransactionImportItem
 import com.budgetapp.dto.TransactionRequest
 import com.budgetapp.dto.TransactionResponse
 import com.budgetapp.entity.Category
@@ -133,5 +135,37 @@ class TransactionServiceTest {
 		assertThrows(ResourceNotFoundException::class.java) {
 			transactionService.delete(transactionId)
 		}
+	}
+
+	@Test
+	fun `test batchImport accepts future year transactions`() {
+		val userId = UUID.randomUUID()
+		val category = Category(name = "Rent", userId = userId)
+		val futureDate = LocalDate.now().plusYears(1)
+
+		`when`(categoryService.findOrCreate(userId, "Rent")).thenReturn(category)
+		`when`(transactionRepository.saveAll(anyList())).thenAnswer { it.arguments[0] }
+
+		val request = TransactionBatchRequest(
+			userId = userId,
+			transactions = listOf(
+				TransactionImportItem(
+					amount = BigDecimal("1500.00"),
+					date = futureDate.toString(),
+					category = "Rent",
+					description = "Future rent",
+					bank = "Itaú",
+					type = TransactionType.EXPENSE,
+					lineNumber = 2
+				)
+			)
+		)
+
+		val response = transactionService.batchImport(request)
+
+		assertEquals(1, response.totalRecords)
+		assertEquals(1, response.importedRecords)
+		assertEquals(0, response.failedRecords)
+		assertTrue(response.errors.isEmpty())
 	}
 }

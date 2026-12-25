@@ -4,6 +4,7 @@ import com.budgetapp.dto.TransactionBatchRequest
 import com.budgetapp.dto.TransactionBatchResponse
 import com.budgetapp.dto.TransactionRequest
 import com.budgetapp.dto.TransactionResponse
+import com.budgetapp.exception.BadRequestException
 import com.budgetapp.service.TransactionService
 import org.springframework.format.annotation.DateTimeFormat
 import org.springframework.http.ResponseEntity
@@ -21,10 +22,19 @@ class TransactionController(
 		@RequestParam userId: UUID,
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) startDate: LocalDate?,
 		@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) endDate: LocalDate?,
+		@RequestParam(required = false) year: Int?,
 		@RequestParam(required = false) category: String?
 	): ResponseEntity<List<TransactionResponse>> {
-		val transactions = if (startDate != null || endDate != null || category != null) {
-			transactionService.getByFilters(userId, startDate, endDate, category)
+		if (year != null && year !in 1..9999) {
+			throw BadRequestException("Year must be between 1 and 9999")
+		}
+		val yearStart = year?.let { LocalDate.of(it, 1, 1) }
+		val yearEnd = year?.let { LocalDate.of(it, 12, 31) }
+		val effectiveStart = listOfNotNull(startDate, yearStart).maxOrNull()
+		val effectiveEnd = listOfNotNull(endDate, yearEnd).minOrNull()
+
+		val transactions = if (effectiveStart != null || effectiveEnd != null || category != null) {
+			transactionService.getByFilters(userId, effectiveStart, effectiveEnd, category)
 		} else {
 			transactionService.getAllByUserId(userId)
 		}
