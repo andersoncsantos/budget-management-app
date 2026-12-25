@@ -19,6 +19,7 @@ export function useTransactions(
   filters?: {
     startDate?: string;
     endDate?: string;
+    year?: number;
     category?: string;
   }
 ) {

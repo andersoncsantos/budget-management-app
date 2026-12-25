@@ -351,8 +351,10 @@ const EditTransactionModal = ({
 };
 
 const StatementPage = () => {
-  const { data, transactions, deleteTransaction, updateTransaction, getCategories } = useBudget();
+  const { data, transactions, availableYears, deleteTransaction, updateTransaction, getCategories } = useBudget();
   const {
+    year,
+    hasExplicitYear,
     period,
     activeMonths,
     periodLabel,
@@ -480,14 +482,20 @@ const StatementPage = () => {
         const matchesDate =
           (!startDate || tx.data >= startDate) && (!endDate || tx.data <= endDate);
 
+        const parsed = parseISODateParts(tx.data);
+
+        const shouldApplyYearFilter =
+          year !== 'ALL' && (hasExplicitYear || (!startDate && !endDate));
+        const matchesYear =
+          !shouldApplyYearFilter || parsed === null || parsed.year === year;
+
         let matchesPeriod = true;
         if (period !== 'YEAR') {
-          const parsed = parseISODateParts(tx.data);
           const effectiveMonth = parsed?.month ?? tx.mes;
           matchesPeriod = activeMonths.includes(effectiveMonth);
         }
 
-        return matchesSearch && matchesCategory && matchesDate && matchesPeriod;
+        return matchesSearch && matchesCategory && matchesDate && matchesYear && matchesPeriod;
       })
       .sort((a, b) => {
         let cmp: number;
@@ -506,6 +514,8 @@ const StatementPage = () => {
     categoryFilter,
     startDate,
     endDate,
+    year,
+    hasExplicitYear,
     period,
     activeMonths,
     sortField,
@@ -1077,6 +1087,15 @@ const StatementPage = () => {
                   className="py-12 text-center text-text-muted italic"
                 >
                   Nenhuma transação encontrada com os filtros aplicados.
+                  {year !== 'ALL' &&
+                    !startDate &&
+                    !endDate &&
+                    availableYears.some((y) => y !== year) && (
+                      <>
+                        {' '}
+                        Há registros em outros anos — altere o seletor de ano ou escolha &quot;Todos os anos&quot;.
+                      </>
+                    )}
                 </td>
               </tr>
             )}

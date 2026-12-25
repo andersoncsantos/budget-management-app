@@ -18,7 +18,7 @@ import { useBudget } from '../context/useBudget';
 import { useTheme } from '../context/ThemeContext';
 import { formatBRL } from '../utils/currency';
 import { getCategoryStyle } from '../lib/category-styles';
-import type { Month } from '../budgetData';
+import type { BudgetData, Month } from '../budgetData';
 import {
   calculateCategoryConsumptionRows,
   calculateCategoryDistribution,
@@ -34,6 +34,7 @@ import { CategoryBadge } from './ui/category-badge';
 import { usePortalUrlState } from '../shared/hooks/usePortalUrlState';
 
 export interface AnalyticsSectionProps {
+  readonly data?: BudgetData;
   readonly activeMonths?: readonly Month[];
   readonly periodLabel?: string;
 }
@@ -97,13 +98,15 @@ const TREND_COLUMNS: readonly ChartTableColumn<MonthlyTrendPoint>[] = [
 ];
 
 export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
+  data: dataProp,
   activeMonths: activeMonthsProp,
   periodLabel: periodLabelProp,
 }) => {
-  const { data } = useBudget();
+  const { data: contextData } = useBudget();
   const { theme } = useTheme();
   const urlState = usePortalUrlState();
 
+  const data = dataProp ?? contextData;
   const resolvedMonths = activeMonthsProp ?? urlState.activeMonths;
   const resolvedPeriodLabel = periodLabelProp ?? urlState.periodLabel;
   const unitAndPeriodSubtitle = `BRL (R$) · ${resolvedPeriodLabel}`;
@@ -118,8 +121,12 @@ export const AnalyticsSection: React.FC<AnalyticsSectionProps> = ({
   const hasTrendData = trendData.some((pt) => pt.Income > 0 || pt.Expenses > 0);
   const isDark = theme === 'dark';
 
-  const statementHref =
-    urlState.period !== 'YEAR' ? `/statement?period=${urlState.period}` : '/statement';
+  const statementParams = new URLSearchParams();
+  const explicitYearParam = urlState.searchParams.get('year');
+  if (explicitYearParam) statementParams.set('year', explicitYearParam);
+  if (urlState.period !== 'YEAR') statementParams.set('period', urlState.period);
+  const statementQs = statementParams.toString();
+  const statementHref = statementQs ? `/statement?${statementQs}` : '/statement';
 
   return (
     <div className="space-y-6 mb-8">

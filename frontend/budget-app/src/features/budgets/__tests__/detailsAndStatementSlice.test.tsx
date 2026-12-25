@@ -224,4 +224,123 @@ describe('Phase 5 Vertical Slice — StatementPage Data Grid, URL State & Access
     expect(perPageSelect.value).toBe('50');
     expect(window.localStorage.getItem('budget-app:statement-per-page')).toBe('50');
   });
+
+  it('filters transactions by any URL ?year=YYYY and shows all years with ?year=ALL', async () => {
+    mockFetch.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/transactions')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              id: 'tx-2026',
+              userId: 'user-slice5',
+              amount: 100,
+              date: '2026-03-05',
+              category: 'Alimentação',
+              description: 'Compra 2026',
+              bank: 'Itaú',
+              type: 'EXPENSE',
+            },
+            {
+              id: 'tx-2027',
+              userId: 'user-slice5',
+              amount: 250,
+              date: '2027-01-15',
+              category: 'Contas',
+              description: 'Aluguel 2027',
+              bank: 'Nubank',
+              type: 'EXPENSE',
+            },
+            {
+              id: 'tx-2025',
+              userId: 'user-slice5',
+              amount: 80,
+              date: '2025-11-20',
+              category: 'Farmácia',
+              description: 'Remédio 2025',
+              bank: 'Bradesco',
+              type: 'EXPENSE',
+            },
+          ],
+        } as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ realBalance: 0, updatedDate: null }),
+      } as Response);
+    });
+
+    const { unmount } = render(<StatementPage />, {
+      wrapper: createSliceWrapper('/statement?year=2027'),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Aluguel 2027')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Compra 2026')).not.toBeInTheDocument();
+    expect(screen.queryByText('Remédio 2025')).not.toBeInTheDocument();
+
+    unmount();
+
+    render(<StatementPage />, {
+      wrapper: createSliceWrapper('/statement?year=ALL'),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Aluguel 2027')).toBeInTheDocument();
+      expect(screen.getByText('Compra 2026')).toBeInTheDocument();
+      expect(screen.getByText('Remédio 2025')).toBeInTheDocument();
+    });
+  });
+
+  it('respects explicit start/end date filters across years when ?year= is not set', async () => {
+    mockFetch.mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      if (url.includes('/api/transactions')) {
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          json: async () => [
+            {
+              id: 'tx-2026',
+              userId: 'user-slice5',
+              amount: 100,
+              date: '2026-03-05',
+              category: 'Alimentação',
+              description: 'Compra 2026',
+              bank: 'Itaú',
+              type: 'EXPENSE',
+            },
+            {
+              id: 'tx-2027',
+              userId: 'user-slice5',
+              amount: 250,
+              date: '2027-01-15',
+              category: 'Contas',
+              description: 'Aluguel 2027',
+              bank: 'Nubank',
+              type: 'EXPENSE',
+            },
+          ],
+        } as Response);
+      }
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ realBalance: 0, updatedDate: null }),
+      } as Response);
+    });
+
+    render(<StatementPage />, {
+      wrapper: createSliceWrapper('/statement?start=2027-01-01&end=2027-12-31'),
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Aluguel 2027')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Compra 2026')).not.toBeInTheDocument();
+  });
 });

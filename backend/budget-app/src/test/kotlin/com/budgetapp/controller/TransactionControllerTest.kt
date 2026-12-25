@@ -75,4 +75,59 @@ class TransactionControllerTest {
 		)
 			.andExpect(status().isNoContent())
 	}
+
+	@Test
+	fun `test getTransactions filters by year parameter`() {
+		val userId = UUID.randomUUID()
+		val transactionId = UUID.randomUUID()
+		val transactions = listOf(
+			TransactionResponse(
+				id = transactionId,
+				userId = userId,
+				amount = BigDecimal("250.00"),
+				date = LocalDate.of(2027, 1, 15),
+				category = "Rent",
+				description = "January 2027 rent",
+				bank = null,
+				type = TransactionType.EXPENSE
+			)
+		)
+
+		Mockito.`when`(
+			transactionService.getByFilters(
+				userId,
+				LocalDate.of(2027, 1, 1),
+				LocalDate.of(2027, 12, 31),
+				null
+			)
+		).thenReturn(transactions)
+
+		mockMvc.perform(
+			get("/api/transactions")
+				.param("userId", userId.toString())
+				.param("year", "2027")
+		)
+			.andExpect(status().isOk)
+			.andExpect(jsonPath("$[0].id").value(transactionId.toString()))
+			.andExpect(jsonPath("$[0].category").value("Rent"))
+
+		Mockito.verify(transactionService).getByFilters(
+			userId,
+			LocalDate.of(2027, 1, 1),
+			LocalDate.of(2027, 12, 31),
+			null
+		)
+	}
+
+	@Test
+	fun `test getTransactions rejects out of range year parameter`() {
+		val userId = UUID.randomUUID()
+
+		mockMvc.perform(
+			get("/api/transactions")
+				.param("userId", userId.toString())
+				.param("year", "0")
+		)
+			.andExpect(status().isBadRequest)
+	}
 }

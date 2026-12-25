@@ -14,6 +14,7 @@ export interface BudgetEntryInput {
 export interface BudgetContextValue {
   data: BudgetData;
   transactions: Transaction[];
+  availableYears: number[];
   months: Month[];
   useApi: boolean;
   saveEntry: (entry: BudgetEntryInput) => void;
@@ -21,6 +22,7 @@ export interface BudgetContextValue {
   updateTransaction: (id: string, updates: Partial<Omit<Transaction, 'id'>>) => void;
   deleteTransaction: (id: string) => void;
   updateMetadata: (metadata: Partial<BudgetMetadata>) => void;
+  getBudgetDataForYear: (year: number | 'ALL') => BudgetData;
   calculateTotalForMonth: (month: Month) => { income: number; expenses: number; balance: number };
   getCategoryDistribution: () => { name: string; value: number; percentage: number }[];
   getCategories: () => string[];

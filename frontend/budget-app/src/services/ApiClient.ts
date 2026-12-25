@@ -143,12 +143,14 @@ class ApiClient {
     filters?: {
       startDate?: string;
       endDate?: string;
+      year?: number;
       category?: string;
     }
   ): Promise<TransactionResponse[]> {
     const params = new URLSearchParams({ userId });
     if (filters?.startDate) params.append('startDate', filters.startDate);
     if (filters?.endDate) params.append('endDate', filters.endDate);
+    if (filters?.year !== undefined) params.append('year', String(filters.year));
     if (filters?.category) params.append('category', filters.category);
 
     const raw = await this.request<unknown>(`/transactions?${params}`);

@@ -130,7 +130,7 @@ class TransactionService(
 
 			val type = item.type ?: TransactionType.EXPENSE
 
-			val validationError = validateTransactionImport(parsedAmount, parsedDate, categoryName, item.description)
+			val validationError = validateTransactionImport(parsedAmount, categoryName, item.description)
 			if (validationError != null) {
 				errors.add(TransactionImportError(lineNumber, validationError))
 				return@forEachIndexed
@@ -163,12 +163,9 @@ class TransactionService(
 		)
 	}
 
-	private fun validateTransactionImport(amount: BigDecimal, date: LocalDate, category: String?, description: String?): String? {
+	private fun validateTransactionImport(amount: BigDecimal, category: String?, description: String?): String? {
 		if (amount <= BigDecimal.ZERO) {
 			return "Amount must be positive"
-		}
-		if (date.isAfter(LocalDate.now())) {
-			return "Date cannot be in the future"
 		}
 		if (category.isNullOrBlank()) {
 			return "Category is required"

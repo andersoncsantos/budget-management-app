@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { TrendingUp } from 'lucide-react';
 import { MoneyDisplay } from '../ui/MoneyDisplay';
@@ -12,6 +13,7 @@ import { fromMinorUnits } from '../lib/money';
 import MainLayout from '../../components/layout/MainLayout';
 import { ThemeProvider } from '../../context/ThemeContext';
 import { AuthProvider } from '../../context/AuthContext';
+import { BudgetProvider } from '../../context/BudgetContext';
 
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
@@ -217,18 +219,25 @@ describe('App Shell — MainLayout Accessibility & URL Period State (§6.1, §9)
   });
 
   it('renders skip link, clean navigation (Painel & Extrato), and URL-synced period selector', () => {
+    const qc = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
     render(
-      <ThemeProvider>
-        <AuthProvider>
-          <MemoryRouter initialEntries={['/']}>
-            <Routes>
-              <Route path="/" element={<MainLayout />}>
-                <Route index element={<div>Conteúdo Principal</div>} />
-              </Route>
-            </Routes>
-          </MemoryRouter>
-        </AuthProvider>
-      </ThemeProvider>
+      <QueryClientProvider client={qc}>
+        <ThemeProvider>
+          <AuthProvider>
+            <MemoryRouter initialEntries={['/']}>
+              <BudgetProvider>
+                <Routes>
+                  <Route path="/" element={<MainLayout />}>
+                    <Route index element={<div>Conteúdo Principal</div>} />
+                  </Route>
+                </Routes>
+              </BudgetProvider>
+            </MemoryRouter>
+          </AuthProvider>
+        </ThemeProvider>
+      </QueryClientProvider>
     );
 
     expect(screen.getByText('Pular para o conteúdo principal')).toHaveAttribute(
@@ -239,6 +248,12 @@ describe('App Shell — MainLayout Accessibility & URL Period State (§6.1, §9)
     expect(screen.getByRole('link', { name: 'Painel' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Extrato' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Detalhes Financeiros' })).not.toBeInTheDocument();
+
+    // Year selector supports ALL and dynamic years
+    const yearSelect = screen.getByRole('combobox', { name: /Ano de análise/i });
+    expect(yearSelect).toHaveValue(String(new Date().getFullYear()));
+    fireEvent.change(yearSelect, { target: { value: 'ALL' } });
+    expect(yearSelect).toHaveValue('ALL');
 
     // Period selector updates active selection
     const periodSelect = screen.getByRole('combobox', { name: /Período de análise/i });
