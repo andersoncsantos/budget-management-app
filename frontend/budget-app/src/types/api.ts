@@ -124,3 +124,111 @@ export interface ApiError {
   message: string;
   status: number;
 }
+
+// Credit card statements (faturas) & expenses types
+export interface CreditCardStatementResponse {
+  id: string;
+  userId: string;
+  issuer: string;
+  cardLast4: string | null;
+  cardName: string | null;
+  statementMonth: number;
+  statementYear: number;
+  dueDate: string;
+  closingDate: string | null;
+  totalAmount: number;
+  minimumPayment: number | null;
+  creditLimit: number | null;
+  availableLimit: number | null;
+  previousBalance: number | null;
+  paymentReceived: number | null;
+  fileName: string | null;
+  expenseCount: number;
+  importedAt: string;
+}
+
+export interface CreditCardExpenseResponse {
+  id: string;
+  statementId: string;
+  userId: string;
+  issuer: string;
+  cardLast4: string | null;
+  cardHolder: string | null;
+  purchaseDate: string;
+  statementMonth: number;
+  statementYear: number;
+  description: string;
+  category: string;
+  amount: number;
+  installmentCurrent: number | null;
+  installmentTotal: number | null;
+  isPayment: boolean;
+}
+
+export interface CreditCardImportFileResult {
+  fileName: string;
+  status: 'IMPORTED' | 'SKIPPED' | 'ERROR';
+  issuer: string | null;
+  dueDate: string | null;
+  totalAmount: number | null;
+  expenseCount: number;
+  message: string | null;
+}
+
+export interface CreditCardImportResponse {
+  totalFiles: number;
+  importedStatements: number;
+  skippedStatements: number;
+  failedFiles: number;
+  importedExpenses: number;
+  results: CreditCardImportFileResult[];
+}
+
+export interface IssuerSummaryItem {
+  issuer: string;
+  totalSpend: number;
+  statementCount: number;
+  expenseCount: number;
+  creditLimit: number;
+  availableLimit: number;
+  latestDueDate: string | null;
+  sharePercent: number;
+}
+
+export interface MonthlyIssuerSpendItem {
+  month: number;
+  monthLabel: string;
+  totalSpend: number;
+  byIssuer: Record<string, number>;
+}
+
+export interface CreditCardCategorySummaryItem {
+  category: string;
+  totalSpend: number;
+  count: number;
+  sharePercent: number;
+}
+
+export interface CardSpendSummaryItem {
+  issuer: string;
+  cardLast4: string | null;
+  cardHolder: string | null;
+  totalSpend: number;
+  count: number;
+}
+
+export interface CreditCardSummaryResponse {
+  totalSpend: number;
+  statementCount: number;
+  expenseCount: number;
+  averageMonthlySpend: number;
+  totalInstallments: number;
+  installmentCount: number;
+  totalCreditLimit: number;
+  totalAvailableLimit: number;
+  availableYears: number[];
+  issuers: IssuerSummaryItem[];
+  monthlyTrend: MonthlyIssuerSpendItem[];
+  categories: CreditCardCategorySummaryItem[];
+  cards: CardSpendSummaryItem[];
+}

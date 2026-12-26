@@ -13,6 +13,10 @@ import type {
   FinancialSummary,
   MetadataResponse,
   MetadataUpdateRequest,
+  CreditCardStatementResponse,
+  CreditCardExpenseResponse,
+  CreditCardImportResponse,
+  CreditCardSummaryResponse,
 } from '../types/api';
 import {
   parseAuthResponse,
@@ -213,6 +217,84 @@ class ApiClient {
       body: JSON.stringify(data),
     });
     return parseMetadataResponse(raw);
+  }
+
+  // Credit card statements (faturas) endpoints
+  async importCreditCardStatements(
+    userId: string,
+    files: File[]
+  ): Promise<CreditCardImportResponse> {
+    const formData = new FormData();
+    formData.append('userId', userId);
+    for (const file of files) {
+      formData.append('files', file);
+    }
+
+    const headers: HeadersInit = {};
+    const token = this.getToken();
+    if (token) {
+      (headers as Record<string, string>)['Authorization'] = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`${API_BASE_URL}/credit-cards/statements/import`, {
+      method: 'POST',
+      headers,
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({ message: 'Failed to import statements' }));
+      throw new Error(error.message || `HTTP ${response.status}`);
+    }
+
+    return response.json();
+  }
+
+  async getCreditCardStatements(
+    userId: string,
+    filters?: { year?: number; issuer?: string }
+  ): Promise<CreditCardStatementResponse[]> {
+    const params = new URLSearchParams({ userId });
+    if (filters?.year !== undefined) params.append('year', String(filters.year));
+    if (filters?.issuer) params.append('issuer', filters.issuer);
+    return this.request<CreditCardStatementResponse[]>(`/credit-cards/statements?${params}`);
+  }
+
+  async deleteCreditCardStatement(id: string): Promise<void> {
+    return this.request<void>(`/credit-cards/statements/${id}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async getCreditCardExpenses(
+    userId: string,
+    filters?: {
+      year?: number;
+      month?: number;
+      issuer?: string;
+      cardLast4?: string;
+      category?: string;
+      includePayments?: boolean;
+    }
+  ): Promise<CreditCardExpenseResponse[]> {
+    const params = new URLSearchParams({ userId });
+    if (filters?.year !== undefined) params.append('year', String(filters.year));
+    if (filters?.month !== undefined) params.append('month', String(filters.month));
+    if (filters?.issuer) params.append('issuer', filters.issuer);
+    if (filters?.cardLast4) params.append('cardLast4', filters.cardLast4);
+    if (filters?.category) params.append('category', filters.category);
+    if (filters?.includePayments) params.append('includePayments', 'true');
+    return this.request<CreditCardExpenseResponse[]>(`/credit-cards/expenses?${params}`);
+  }
+
+  async getCreditCardSummary(
+    userId: string,
+    filters?: { year?: number; issuer?: string }
+  ): Promise<CreditCardSummaryResponse> {
+    const params = new URLSearchParams({ userId });
+    if (filters?.year !== undefined) params.append('year', String(filters.year));
+    if (filters?.issuer) params.append('issuer', filters.issuer);
+    return this.request<CreditCardSummaryResponse>(`/credit-cards/summary?${params}`);
   }
 }
 
