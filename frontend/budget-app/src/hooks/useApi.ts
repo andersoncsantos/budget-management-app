@@ -11,6 +11,26 @@ export const queryKeys = {
   categories: (userId: string) => ['categories', userId] as const,
   financialSummary: (userId: string) => ['financialSummary', userId] as const,
   metadata: (userId: string) => ['metadata', userId] as const,
+  creditCardSummary: (userId: string, year?: number, issuer?: string) =>
+    ['creditCards', 'summary', userId, year ?? 'ALL', issuer ?? 'ALL'] as const,
+  creditCardStatements: (userId: string, year?: number, issuer?: string) =>
+    ['creditCards', 'statements', userId, year ?? 'ALL', issuer ?? 'ALL'] as const,
+  creditCardExpenses: (
+    userId: string,
+    year?: number,
+    issuer?: string,
+    cardLast4?: string,
+    category?: string
+  ) =>
+    [
+      'creditCards',
+      'expenses',
+      userId,
+      year ?? 'ALL',
+      issuer ?? 'ALL',
+      cardLast4 ?? 'ALL',
+      category ?? 'ALL',
+    ] as const,
 };
 
 // Transaction hooks
@@ -207,5 +227,84 @@ export function useFinancialSummary(userId: string | undefined) {
       return apiClient.getFinancialSummary(userId);
     },
     enabled: !!userId,
+  });
+}
+
+// Credit card statement & expense hooks
+export function useCreditCardSummary(
+  userId: string | undefined,
+  filters?: { year?: number; issuer?: string }
+) {
+  return useQuery({
+    queryKey: queryKeys.creditCardSummary(userId || '', filters?.year, filters?.issuer),
+    queryFn: () => {
+      if (!userId) throw new Error('User ID is required');
+      return apiClient.getCreditCardSummary(userId, filters);
+    },
+    enabled: !!userId,
+  });
+}
+
+export function useCreditCardStatements(
+  userId: string | undefined,
+  filters?: { year?: number; issuer?: string }
+) {
+  return useQuery({
+    queryKey: queryKeys.creditCardStatements(userId || '', filters?.year, filters?.issuer),
+    queryFn: () => {
+      if (!userId) throw new Error('User ID is required');
+      return apiClient.getCreditCardStatements(userId, filters);
+    },
+    enabled: !!userId,
+  });
+}
+
+export function useCreditCardExpenses(
+  userId: string | undefined,
+  filters?: {
+    year?: number;
+    month?: number;
+    issuer?: string;
+    cardLast4?: string;
+    category?: string;
+    includePayments?: boolean;
+  }
+) {
+  return useQuery({
+    queryKey: queryKeys.creditCardExpenses(
+      userId || '',
+      filters?.year,
+      filters?.issuer,
+      filters?.cardLast4,
+      filters?.category
+    ),
+    queryFn: () => {
+      if (!userId) throw new Error('User ID is required');
+      return apiClient.getCreditCardExpenses(userId, filters);
+    },
+    enabled: !!userId,
+  });
+}
+
+export function useImportCreditCardStatements() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ userId, files }: { userId: string; files: File[] }) =>
+      apiClient.importCreditCardStatements(userId, files),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['creditCards'] });
+    },
+  });
+}
+
+export function useDeleteCreditCardStatement() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => apiClient.deleteCreditCardStatement(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['creditCards'] });
+    },
   });
 }

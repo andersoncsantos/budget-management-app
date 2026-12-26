@@ -62,7 +62,7 @@ const AddTransactionModal = ({ isOpen, onClose }: AddTransactionModalProps) => {
         onClose();
       }}
       {...closedByProp}
-      className="modern-dialog add-transaction-modal m-auto p-0 w-full sm:max-w-[560px] bg-bg-modal text-text-primary sm:rounded-2xl rounded-none shadow-xl border border-border-default overflow-hidden flex-col max-h-[100dvh] sm:max-h-[92dvh] focus:outline-none"
+      className="modern-dialog add-transaction-modal m-auto p-0 w-full sm:max-w-[680px] bg-bg-modal text-text-primary sm:rounded-2xl rounded-none shadow-2xl border border-border-default overflow-hidden flex-col max-h-[100dvh] sm:max-h-[92dvh] focus:outline-none"
     >
       <ModalHeader
         title="Adicionar Transação"

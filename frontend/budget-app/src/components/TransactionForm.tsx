@@ -169,20 +169,36 @@ export const TransactionForm = ({ onClose, onSuccess }: TransactionFormProps) =>
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
-      <div className="flex-1 overflow-y-auto px-6 py-6 space-y-5">
+      <div className="flex-1 overflow-y-auto px-6 py-5 grid grid-cols-1 sm:grid-cols-2 gap-x-5 gap-y-4 content-start">
         {submitError && (
           <div
             role="alert"
-            className="p-3.5 bg-bg-error border-l-4 border-error text-error rounded-r-lg text-sm"
+            className="sm:col-span-2 p-3.5 bg-bg-error border-l-4 border-error text-error rounded-r-lg text-sm"
           >
             {submitError}
           </div>
         )}
 
-        <div data-field="type">
+        <div data-field="type" className="sm:col-span-2">
           <TransactionTypeSelector
             value={formData.type}
             onChange={(value) => update('type', value)}
+          />
+        </div>
+
+        <div data-field="amount">
+          <CurrencyInput
+            value={formData.amount}
+            onChange={(value) => update('amount', value)}
+            error={errors.amount}
+          />
+        </div>
+
+        <div data-field="date">
+          <DatePickerInput
+            value={formData.date}
+            onChange={(value) => update('date', value)}
+            error={errors.date}
           />
         </div>
 
@@ -211,30 +227,6 @@ export const TransactionForm = ({ onClose, onSuccess }: TransactionFormProps) =>
           </div>
         )}
 
-        <div data-field="amount">
-          <CurrencyInput
-            value={formData.amount}
-            onChange={(value) => update('amount', value)}
-            error={errors.amount}
-          />
-        </div>
-
-        <div data-field="description">
-          <DescriptionInput
-            value={formData.description}
-            onChange={(value) => update('description', value)}
-            error={errors.description}
-          />
-        </div>
-
-        <div data-field="date">
-          <DatePickerInput
-            value={formData.date}
-            onChange={(value) => update('date', value)}
-            error={errors.date}
-          />
-        </div>
-
         <BankSelect
           value={formData.banco}
           onChange={(value) => update('banco', value)}
@@ -242,6 +234,14 @@ export const TransactionForm = ({ onClose, onSuccess }: TransactionFormProps) =>
           placeholder="Selecione um banco"
           onAddNew={(value) => update('banco', value)}
         />
+
+        <div data-field="description" className="sm:col-span-2">
+          <DescriptionInput
+            value={formData.description}
+            onChange={(value) => update('description', value)}
+            error={errors.description}
+          />
+        </div>
       </div>
 
       <ModalFooter

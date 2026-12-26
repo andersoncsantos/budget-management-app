@@ -6,6 +6,7 @@ import { useBudget } from '../../context/useBudget';
 import {
   LayoutDashboard,
   Wallet,
+  CreditCard,
   Menu,
   X,
   ChevronLeft,
@@ -30,6 +31,7 @@ import { ErrorBoundary } from '../../shared/ui/ErrorBoundary';
 const NAV_ITEMS = [
   { to: '/', icon: LayoutDashboard, label: 'Painel' },
   { to: '/statement', icon: FileText, label: 'Extrato' },
+  { to: '/credit-cards', icon: CreditCard, label: 'Cartões' },
 ] as const;
 
 const MainLayout = () => {
@@ -89,6 +91,7 @@ const MainLayout = () => {
     const path = location.pathname;
     if (path === '/') return 'Painel';
     if (path === '/statement') return 'Extrato';
+    if (path === '/credit-cards') return 'Cartões de Crédito';
     return 'Visão Geral';
   };
 

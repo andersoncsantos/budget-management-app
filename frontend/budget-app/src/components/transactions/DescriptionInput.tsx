@@ -17,7 +17,9 @@ export const DescriptionInput = ({
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${el.scrollHeight}px`;
+    if (el.scrollHeight > 0) {
+      el.style.height = `${el.scrollHeight}px`;
+    }
   }, [value]);
 
   const remaining = DESCRIPTION_MAX - value.length;
@@ -42,14 +44,14 @@ export const DescriptionInput = ({
         <textarea
           id={id}
           ref={textareaRef}
-          rows={1}
+          rows={2}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
           maxLength={DESCRIPTION_MAX}
           aria-invalid={!!error}
           aria-describedby={`${id}-help`}
-          className="w-full px-4 py-3 bg-transparent outline-none resize-none text-text-primary placeholder:text-text-placeholder leading-relaxed rounded-2xl"
+          className="w-full min-h-[3.25rem] px-4 py-3 bg-transparent outline-none resize-none text-text-primary placeholder:text-text-placeholder leading-relaxed rounded-2xl"
         />
         <div className="flex items-center justify-end px-3 pb-2">
           <span
